@@ -79,6 +79,11 @@ export function enemyCharge(enemy: Enemy, player: Point): number | undefined {
   if (!duration || !canEnemyFire(enemy, player) || enemy.fireIn > duration) return;
   return Math.max(0, Math.min(1, 1 - enemy.fireIn / duration));
 }
+/** One angle per fan bullet. The telegraph and the volley share this list. */
+export function fanAngles(phase: number): number[] {
+  const count = phase === 2 ? 9 : 7;
+  return Array.from({ length: count }, (_, i) => (i - (count - 1) / 2) * 0.21);
+}
 function advanceBoss(run: Run, dt: number) {
   const b = run.boss!;
   b.age += dt;
@@ -91,8 +96,7 @@ function advanceBoss(run: Run, dt: number) {
     b.charge = Math.max(0, b.charge - dt);
     if (b.charge > 0) return;
     if (b.attack === 'fan') {
-      const count = b.phase === 2 ? 9 : 7;
-      for (let i = 0; i < count; i++) hostile(run, b.x, b.y + 45, (i - (count - 1) / 2) * 0.21, 185);
+      for (const angle of fanAngles(b.phase)) hostile(run, b.x, b.y + 45, angle, 185);
     } else if (b.attack === 'aim') {
       for (const side of [-1, 1]) {
         const x = b.x + side * 88, angle = Math.atan2(b.aimX - x, b.aimY - (b.y + 20));

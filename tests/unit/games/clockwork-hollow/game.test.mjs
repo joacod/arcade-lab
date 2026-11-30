@@ -49,6 +49,21 @@ test('platformer remains grounded, stops promptly, blocks both walls and ceiling
   fast.player.vy = 900; advance(fast, 8); assert.equal(fast.player.y, 260); assert.equal(fast.player.grounded, true);
 });
 
+test('pause drops a stored jump so landing after resume does not hop', () => {
+  const run = createRun(level([floor], { start: { x: 40, y: 200 } }));
+  run.player.vy = 400; run.player.buffer = m.buffer; run.player.coyote = 0.05; run.player.grounded = false;
+  pauseRun(run, true);
+  assert.equal(run.player.buffer, 0); assert.equal(run.player.coyote, 0.05);
+  pauseRun(run, false);
+  const jumps = [];
+  for (let i = 0; i < 200 && run.status === 'active'; i++) {
+    stepRun(run, idle, dt);
+    jumps.push(...takeEvents(run).filter(event => event.type === 'jump'));
+    if (run.player.grounded && run.player.vy === 0) break;
+  }
+  assert.equal(jumps.length, 0);
+  assert.equal(run.player.grounded, true);
+});
 test('jump release changes height, coyote time expires, and buffered landing jumps never auto-repeat', () => {
   function height(hold) {
     const run = createRun(level([floor])); advance(run, 2); stepRun(run, press, dt);

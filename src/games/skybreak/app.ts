@@ -76,7 +76,6 @@ export function mountSkybreak(container: HTMLElement, onExit: () => void, fullsc
         host.surface.append(candidateDisplay.element); presentation = candidateDisplay; candidateDisplay = undefined;
         const previous = activeArt; activeArt = candidate; candidate = undefined;
         appearance = id; applyPalette(); ui.appearance(id); ui.appearanceStatus('');
-        readiness.watch(() => presentation.prepare());
         disposeAll(() => previousDisplay.dispose(), () => previous?.dispose());
         return true;
       } catch {

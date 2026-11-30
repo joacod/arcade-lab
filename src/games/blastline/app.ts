@@ -80,7 +80,6 @@ export function mountBlastline(container: HTMLElement, onExit: () => void, fulls
       trialReplacement({ rollback }, () => presentation!.draw(run, host, false, performance.now() / 1000));
       const previous = activeArt; activeArt = candidate; candidate = undefined;
       activeAppearance = id; host.root.dataset.appearance = id;
-      readiness.watch(() => Promise.resolve());
       ui.appearanceStatus(id, ''); previous?.dispose();
       return true;
     } catch {

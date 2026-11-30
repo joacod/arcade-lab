@@ -61,7 +61,10 @@ export function stepRun(run: Run, action: { thrust: boolean; strafe?: number; sl
   slide(run.player, action.strafe ?? 0, action.slide ?? 0, dt);
   fly(run.player, action.thrust, dt);
   const point = { x: run.distance + run.player.x, y: run.player.y };
-  const body = { x: point.x - flight.radius, y: point.y - flight.radius, w: flight.radius * 2, h: flight.radius * 2 };
+  const swept = {
+    x: Math.min(old.x, point.x) - flight.radius, y: Math.min(old.y, point.y) - flight.radius,
+    w: Math.abs(point.x - old.x) + flight.radius * 2, h: Math.abs(point.y - old.y) + flight.radius * 2,
+  };
   let checkpoint: Passage | undefined;
   let shieldContact: number | null = null;
   for (const passage of run.passages) {
@@ -72,10 +75,10 @@ export function stepRun(run: Run, action: { thrust: boolean; strafe?: number; sl
       collision = sweptCircle(old, point, before, after, flight.radius + flight.mineRadius) !== undefined;
     } else if (passage.pattern !== 'breather') {
       const x = passage.x + 9, w = passage.width - 18, center = passageCenter(passage, run.elapsed);
-      if (passage.pattern === 'dive' || passage.pattern === 'gate' || passage.pattern === 'sway') collision ||= overlaps(body, { x, y: 0, w, h: center - passage.gap / 2 - 5 });
+      if (passage.pattern === 'dive' || passage.pattern === 'gate' || passage.pattern === 'sway') collision ||= overlaps(swept, { x, y: 0, w, h: center - passage.gap / 2 - 5 });
       if (passage.pattern === 'rise' || passage.pattern === 'gate' || passage.pattern === 'sway') {
         const y = center + passage.gap / 2 + 5;
-        collision ||= overlaps(body, { x, y, w, h: flight.height - y });
+        collision ||= overlaps(swept, { x, y, w, h: flight.height - y });
       }
     }
     const shielded = run.elapsed < run.shieldUntil;
