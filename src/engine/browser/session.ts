@@ -18,11 +18,21 @@ interface FocusLifetime {
   surface: HTMLElement;
   playing(): boolean;
   clearInput(): void;
-  shouldSuspend(): boolean;
+  /** Elements that keep the session in play. Menus pass the document unless they name a narrower set. */
+  playable(): readonly Element[];
   suspend(): void;
 }
-/** Focus settles after focusout. Each session defines which destinations are playable. */
-export function bindSessionFocus(root: HTMLElement, { signal, surface, playing, clearInput, shouldSuspend, suspend }: FocusLifetime) {
+/** True when focus settled outside every element that should keep play running. */
+export function focusLeftPlay(active: { contains(other: Node): boolean } | null, playable: readonly { contains(other: Node): boolean }[]): boolean {
+  if (!active) return true;
+  return !playable.some(element => element.contains(active as Node));
+}
+/** Menus keep the whole document unless the session names where focus may rest. */
+export function playableWhile(playing: boolean, duringPlay: readonly Element[], duringMenus: readonly Element[] = [document.documentElement]): readonly Element[] {
+  return playing ? duringPlay : duringMenus;
+}
+/** Focus settles after focusout. The session lists playable elements. This binder owns the comparison. */
+export function bindSessionFocus(root: HTMLElement, { signal, surface, playing, clearInput, playable, suspend }: FocusLifetime) {
   let pending: number | undefined;
   root.addEventListener('pointerdown', event => {
     if (!playing() || event.defaultPrevented || event.button !== 0) return;
@@ -38,7 +48,7 @@ export function bindSessionFocus(root: HTMLElement, { signal, surface, playing, 
     // focusin. Wait for the next task so the destination has actually settled.
     pending = window.setTimeout(() => {
       pending = undefined;
-      if (!signal.aborted && shouldSuspend()) { clearInput(); suspend(); }
+      if (!signal.aborted && focusLeftPlay(document.activeElement, playable())) { clearInput(); suspend(); }
     }, 0);
   }, { signal });
   signal.addEventListener('abort', () => { if (pending !== undefined) window.clearTimeout(pending); }, { once: true });

@@ -2,7 +2,7 @@ import type { FullscreenControl } from '../../engine/browser/fullscreen.ts';
 import type { GameSession } from '../../engine/session.ts';
 import { createHost } from '../../engine/browser/host.ts';
 import { createPreparationScope, createReadiness } from '../../engine/browser/preparation.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createClock, FIXED_STEP } from '../../engine/clock.ts';
 import { disposeAll } from '../../engine/disposal.ts';
 import { createGameMenu, menuActions, type CommonMenuIntent } from '../../common/ui/menu.ts';
@@ -123,7 +123,7 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
     ui.pause.addEventListener('click', () => act('pause'), { signal: host.signal });
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
     bindSessionFocus(host.root, { signal: host.signal, surface: host.surface, playing: () => screen === 'playing', clearInput: input.clear,
-      shouldSuspend: () => screen === 'playing' && !host.root.contains(document.activeElement), suspend });
+      playable: () => playableWhile(screen === 'playing', [host.root]), suspend });
     function refreshSaves() { newRunNotice.hidden = !saves.available() && !saves.available(true); current.hidden = !saves.available(); previous.hidden = saves.available() || !saves.available(true); }
     function show(next: Screen, focus = true) {
       screen = next; clock.reset(); input.clear(); refreshSaves();

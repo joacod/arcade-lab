@@ -287,7 +287,7 @@ export function createPresentation(surface: HTMLElement) {
       const w = Math.round(host.width * host.ratio), h = Math.round(host.height * host.ratio);
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; camera = undefined; }
       ctx.imageSmoothingEnabled = theme.art.smooth;
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingQuality = 'low';
       const target = blastView(host.width, host.height, run.mission, run.player);
       if (!camera) camera = target;
       else { const ease = animate ? 1 - Math.exp(-12 * dt) : 0; camera = { ...target, x: camera.x + (target.x - camera.x) * ease, y: camera.y + (target.y - camera.y) * ease }; }

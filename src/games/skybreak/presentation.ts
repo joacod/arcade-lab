@@ -28,7 +28,7 @@ export function createPresentation(surface: HTMLElement, theme: FlightTheme,
     const image = images[art.image];
     if (!image) return;
     const [, y, w, h] = art.rect, [width, height] = art.footprint;
-    c.save(); c.rotate(art.rotation); c.imageSmoothingEnabled = theme.finish === 'painted'; c.imageSmoothingQuality = 'high';
+    c.save(); c.rotate(art.rotation); c.imageSmoothingEnabled = theme.finish === 'painted'; c.imageSmoothingQuality = 'low';
     c.drawImage(image, flightFrame(art, visualTime, motion.matches), y, w, h, -width / 2, -height / 2, width, height);
     c.restore();
   }
@@ -67,7 +67,7 @@ export function createPresentation(surface: HTMLElement, theme: FlightTheme,
         }
       }
       c.fillStyle = theme.palette.sea[0]; c.fillRect(0, 0, 480, 800);
-      c.imageSmoothingEnabled = theme.finish === 'painted'; c.imageSmoothingQuality = 'high';
+      c.imageSmoothingEnabled = theme.finish === 'painted'; c.imageSmoothingQuality = 'low';
       for (const y of coastalTiles(time, theme.scenery.speed, tileHeight, theme.scenery.overlap)) {
         c.drawImage(coastalTile, 0, theme.finish === 'pixel' ? Math.round(y) : y, 480, tileHeight);
       }

@@ -7,7 +7,7 @@ import { disposeAll } from '../../engine/disposal.ts';
 import type { GameSession } from '../../engine/session.ts';
 import { createHost } from '../../engine/browser/host.ts';
 import { createClock, FIXED_STEP } from '../../engine/clock.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createRun, nextMission, pauseRun, stepRun, takeEvents } from './game.ts';
 import { bindInput } from './input.ts';
 import { createPresentation } from './presentation.ts';
@@ -112,7 +112,7 @@ export function mountBlastline(container: HTMLElement, onExit: () => void, fulls
 
     input = bindInput(host.surface, ui.controls, () => screen === 'playing', host.signal, ui.directions);
     bindSessionFocus(host.root, { signal: host.signal, surface: host.surface, playing: () => screen === 'playing', clearInput: () => input?.clear(), suspend,
-      shouldSuspend: () => screen === 'playing' && document.activeElement !== host.surface && !Object.values(ui.controls).includes(document.activeElement as HTMLButtonElement) });
+      playable: () => playableWhile(screen === 'playing', [host.surface, ...Object.values(ui.controls)]) });
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
     ui.show('title'); ui.update(run); ui.fullscreen(host.fullscreenAvailable, host.fullscreen);
     host.start(now => {

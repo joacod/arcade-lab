@@ -1,7 +1,7 @@
 import type { FullscreenControl } from '../../engine/browser/fullscreen.ts';
 import { createHost } from '../../engine/browser/host.ts';
 import { createReadiness, createPreparationScope } from '../../engine/browser/preparation.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createClock, FIXED_STEP } from '../../engine/clock.ts';
 import { disposeAll } from '../../engine/disposal.ts';
 import type { GameSession } from '../../engine/session.ts';
@@ -128,8 +128,7 @@ export function mountCloudwake(container: HTMLElement, onExit: () => void, fulls
       if (screen === 'playing') input.holdKey(event.code);
     }, { signal: host.signal, capture: true });
     bindSessionFocus(host.root, { signal: host.signal, surface: host.surface, playing: () => screen === 'playing', clearInput: () => input.clear(), suspend,
-      shouldSuspend: () => screen === 'playing' && document.activeElement !== host.surface
-        && !(document.activeElement instanceof HTMLElement && document.activeElement.dataset.control !== undefined) });
+      playable: () => playableWhile(screen === 'playing', [host.surface, ...host.root.querySelectorAll('[data-control]')]) });
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
     ui.update(run); ui.show('title'); ui.fullscreen(host.fullscreenAvailable, host.fullscreen);
     host.start(now => {

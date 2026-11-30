@@ -2,7 +2,7 @@ import { defaultTheme } from '../../common/ui/theme-choices.ts';
 import type { FullscreenControl } from '../../engine/browser/fullscreen.ts';
 import { createPreparationScope, createReadiness } from '../../engine/browser/preparation.ts';
 import { disposeAll } from '../../engine/disposal.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createRun, pauseRun, stepRun, takeEvents } from './game.ts';
 import { validateContent } from './content-validation.ts';
 import { releaseChoice, selectUpgrade } from './progression.ts';
@@ -179,7 +179,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
     }
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
     bindSessionFocus(host.root, { signal: host.signal, surface: host.surface, playing: () => screen === 'playing', clearInput: () => input.clear(), suspend,
-      shouldSuspend: () => screen === 'playing' ? document.activeElement !== host.surface && !Object.values(ui.controls).includes(document.activeElement as HTMLButtonElement) : !host.root.contains(document.activeElement) });
+      playable: () => playableWhile(screen === 'playing', [host.surface, ...Object.values(ui.controls)], [host.root]) });
     host.root.addEventListener('keydown', event => {
       if (event.code === 'Enter' || event.code === 'Space') confirmations.add(event.code);
     }, { signal: host.signal, capture: true });
