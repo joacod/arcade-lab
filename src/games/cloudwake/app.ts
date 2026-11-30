@@ -36,11 +36,7 @@ export function mountCloudwake(container: HTMLElement, onExit: () => void, fulls
     });
     input = bindInput(host.surface, ui.controls, () => screen === 'playing', host.signal);
     presentation = createPresentation(host.surface);
-    const readiness = createReadiness(host.signal, (state, retry) => {
-      ui.readiness(state, retry);
-      if (state === 'ready' && screen === 'title' && document.hasFocus()
-        && document.activeElement === host.root.querySelector('[data-menu-action="quit"]')) ui.launchButtons[0]!.focus({ preventScroll: true });
-    });
+    const readiness = createReadiness(host.signal, ui.readiness);
     readiness.watch(() => selectTheme('arcade'));
     host.root.dataset.theme = 'arcade';
 

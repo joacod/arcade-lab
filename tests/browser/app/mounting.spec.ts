@@ -22,9 +22,11 @@ test('a game host suspends its single loop and releases it on collection navigat
     window.cancelAnimationFrame = id => { pending.delete(id); cancel(id); };
   });
   await page.getByRole('link', { name: 'Open game: Skybreak', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled();
+  await expect(play).toBeFocused();
   await page.clock.runFor(32);
-  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  await play.click();
   await expect(page.locator('[data-menu-owner]')).toHaveAttribute('data-screen', 'playing');
   const frames = () => page.evaluate(() => (window as any).pendingFrames.size);
   expect(await frames()).toBe(1);
