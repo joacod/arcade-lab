@@ -221,6 +221,12 @@ test('boss attacks telegraph distinct volumes, recover vulnerably, and defeat re
   assert.equal(run.score, finaleScore); const won = structuredClone(run); advance(run, 60); assert.deepEqual(run, won);
 });
 
+test('continuing an interlude does not emit a second stage cue', () => {
+  const run = createRun();
+  run.status = 'interlude';
+  nextStage(run);
+  assert.equal(takeEvents(run).some(event => event.type === 'stage'), false);
+});
 test('pause freezes every timer and buffered action, simultaneous jump and attack works, and projection stays uniform', () => {
   const run = arena(); stepRun(run, { ...idle, jump: true, light: true }, dt);
   assert.equal(run.player.attack.kind, 'air'); assert.ok(run.player.vz > 0);

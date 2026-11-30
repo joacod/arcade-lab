@@ -41,6 +41,7 @@ export function restore(value: unknown): Run | undefined {
   if (run.inventory.cabinetKey === 'consumed' || run.inventory.windingKey === 'consumed') return;
   if (has(run, 'cabinetOpen') !== (run.inventory.windingKey === 'inventory') || has(run, 'cabinetOpen') && run.inventory.cabinetKey !== 'inventory') return;
   if (has(run, 'music') && !has(run, 'cabinetOpen') || has(run, 'testimony') && (!has(run, 'music') || !has(run, 'photoLit')) || has(run, 'mechanism') && !has(run, 'tubeOpen') || has(run, 'tubeOpen') && !combined) return;
+  if (has(run, 'disabled') && !has(run, 'mechanism') || run.asked.includes('brindle-memory:ready') && !has(run, 'testimony') || run.asked.includes('confront') && !has(run, 'confronted')) return;
   for (const id of ['fraud', 'guardians'] as const) if (has(run, id) && !deductions[id].requires.every(f => has(run, f))) return;
   if (has(run, 'confronted') && (!has(run, 'fraud') || !has(run, 'guardians')) || run.room === 'bell' && !has(run, 'confronted')) return;
   if (['chain', 'ward', 'mirror'].some(f => has(run, f as Fact)) && !has(run, 'confronted')) return;

@@ -190,7 +190,8 @@ export function stepMatch(m: Match, action: Action, elapsed: number, cpuOverride
   for (let index = 0; index < 2; index++) {
     const f = m.fighters[index]!, s = f.attack, target = m.fighters[1 - index]!; if (!s) continue;
     const d = fighters[f.kind].attacks[s.kind];
-    if (f.state === 'active' && !(s.kind === 'special' && f.kind === 'nera') && !s.hits.includes(1 - index) && canHit(f, target, d)) {
+    const previous = s.time - dt;
+    if (s.time >= d.startup && previous < d.startup + d.active && !(s.kind === 'special' && f.kind === 'nera') && !s.hits.includes(1 - index) && canHit(f, target, d)) {
       s.hits.push(1 - index); contacts.push({ source: index, target: 1 - index, attack: d, blocked: guards(target, d), direction: f.facing });
     }
     if (s.time >= d.startup + d.active + d.recovery) { f.attack = null; f.state = 'idle'; }

@@ -120,8 +120,10 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       }
       return false;
     }
+    let graphicsBroken = false;
     function graphicsFailure() {
-      if (disposed) return;
+      if (disposed || graphicsBroken) return;
+      graphicsBroken = true;
       const failed = appearance;
       suspend(); preparation.cancel();
       presentation.dispose(); activeAssets?.dispose(); activeAssets = undefined;
@@ -130,7 +132,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       ui.assetStatus(`Graphics interrupted. Your run is preserved. ${reportFailure ? 'Retry artwork to continue.' : 'Recovering Arcade; resume when ready.'}`);
       readiness.watch(() => {
         if (reportFailure) { reportFailure = false; return Promise.resolve(false); }
-        return selectTheme('arcade');
+        return Promise.resolve(selectTheme('arcade')).then(ok => { if (ok) graphicsBroken = false; return ok; });
       });
     }
     function applyInterface() {
@@ -167,14 +169,18 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       } else if (action === 'pause' && screen === 'playing') {
         pauseRun(run, true); syncScreen();
       } else if (action === 'resume' && screen === 'paused') {
-        if (!document.hidden && document.hasFocus()) { sound.activate(); pauseRun(run, false); syncScreen(); }
+        if (!document.hidden && document.hasFocus()) {
+          sound.activate();
+          if (run.status === 'choosing') { suspendedChoice = false; transition('choosing'); }
+          else { pauseRun(run, false); syncScreen(); }
+        }
       }
     }
     function suspend() {
       if (disposed) return;
       sound.pause();
       input.clear(); clock.reset(); confirmations.clear(); pointers.clear();
-      if (screen === 'choosing') suspendedChoice = true;
+      if (screen === 'choosing') { suspendedChoice = true; transition('paused', false); }
       else if (screen === 'playing') { pauseRun(run, true); syncScreen(false); }
     }
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
@@ -189,7 +195,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
     pauseRun(run, true); transition('title', false);
     host.start(now => {
       if (!readiness.ready) return;
-      if (screen === 'choosing' && run.progression.confirming && !confirmations.size && !pointers.size
+      if (screen === 'choosing' && !suspendedChoice && run.progression.confirming && !confirmations.size && !pointers.size
         && !document.hidden && document.hasFocus() && host.root.contains(document.activeElement)) {
         releaseChoice(run);
         if (run.status === 'active' && suspendedChoice) { pauseRun(run, true); suspendedChoice = false; }
@@ -205,7 +211,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       const events = takeEvents(run);
       presentation.consume(events); overlay.consume(events); ui.consume(events); sound.consume(events);
       const view = createViewport(clearing.arena, host, run.player, viewMode);
-      try { presentation.resize(host); presentation.draw(run, view); } catch { graphicsFailure(); }
+      if (!graphicsBroken) try { presentation.resize(host); presentation.draw(run, view); } catch { graphicsFailure(); }
       overlay.draw(run, view, host, themes[appearance], input.stick, now / 1000);
       ui.update(run);
     });

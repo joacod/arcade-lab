@@ -49,7 +49,7 @@ export function nextStage(run: Run) {
   run.enemies = []; run.pickups = stage.pickups.map(p => ({ ...p, collected: false }));
   run.encounter = 0; run.wave = -1; run.gated = false; run.waveWait = 0;
   run.chain = 0; run.chainTime = 0; run.combo = 0; run.comboTime = 0; run.buffer = null; run.jumpBuffer = 0; run.attackWait = .8;
-  run.status = 'active'; run.events = []; emit(run, 'stage', run.player);
+  run.status = 'active'; run.events = [];
 }
 export function attackPhase(swing: Swing): 'startup' | 'active' | 'recovery' {
   const d = attacks[swing.kind]; return swing.time < d.startup ? 'startup' : swing.time < d.startup + d.active ? 'active' : 'recovery';

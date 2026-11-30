@@ -15,6 +15,22 @@ function attack(m, kind = 'light', side = 0, time = 0) {
   const f = m.fighters[side]; f.attack = { id: m.nextAttack++, kind, time, hits: [], sounded: false }; f.state = 'startup';
 }
 
+test('the step that leaves the active window still hits a target that entered during that step', () => {
+  const m = arenaMatch();
+  const [p, e] = m.fighters;
+  const d = fighters.nera.attacks.light;
+  attack(m, 'light', 0, .15);
+  p.state = 'active';
+  p.x = 400;
+  e.x = p.x + d.reach + arena.radius + 1;
+  assert.equal(canHit(p, e, d), false);
+  e.x = p.x + d.reach + arena.radius - 5;
+  const health = e.health;
+  stepMatch(m, idle, dt, idle);
+  assert.equal(p.state, 'recovery');
+  assert.ok(e.health < health);
+  assert.deepEqual(p.attack.hits, [1]);
+});
 test('authored windows and attack ownership gate hits; buffered presses wait for recovery', () => {
   const m = arenaMatch(), p = m.fighters[0], target = m.fighters[1];
   stepMatch(m, { ...idle, light: true }, dt, idle);
