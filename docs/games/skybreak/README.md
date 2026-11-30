@@ -14,7 +14,7 @@ The scenery passes beneath the aircraft in the direction of flight, with faster 
 
 Banking and evasive rolls transform complete aircraft images. Distinct wings and fuselages help separate light scouts, crossing raiders, heavy bombers and fast interceptors. Supplies use matching gold, violet and green capsules with readable icons. The fortress hull carries armor rather than baked targets: its separate engine housings follow the actual moving weak points, while the central reactor and tactical warnings stay visible above the hull. Translucent protection and impact cues preserve aircraft silhouettes and turbine detail.
 
-World scenery uses active run time, so pause freezes travel and a theme replacement resumes at the current sortie time. Reduced motion freezes scenery, clouds, propeller/exhaust animation and banking while retaining physical movement, immunity, recharge and attack cues. Both directed themes prepare and validate their complete image bundle before activation. Drawing failure pauses the retained sortie and restores Pacific Run. The renderer remains Canvas 2D.
+World scenery uses active run time, so pause freezes travel and a theme replacement resumes at the current sortie time. Reduced motion freezes scenery, clouds, propeller/exhaust animation and banking while retaining physical movement, immunity, recharge and attack cues. Both directed themes prepare and validate their complete image bundle before activation. Drawing failure pauses the retained sortie and restores Aurora Fleet. The renderer remains Canvas 2D.
 
 ![Tempest Coast: painted aircraft and coastal scenery in active flight](preview.webp)
 
