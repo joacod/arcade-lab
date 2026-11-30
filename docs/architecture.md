@@ -144,7 +144,7 @@ The Vite HTML transform emits canonical, Open Graph, Twitter and structured data
 
 ## Local verification
 
-Follow the mandatory [testing policy](../AGENTS.md#testing-policy) when choosing or changing coverage. `pnpm check` runs TypeScript, fast Node invariants and the production build. There is no separate lint runner.
+Follow the mandatory [testing policy](../AGENTS.md#testing-policy) when choosing or changing coverage. Run commands with the Node version in `.node-version` and the pnpm version pinned in `package.json`. `scripts/toolchain.mjs` exits when Node does not match. `pnpm check` runs TypeScript, fast Node invariants and the production build. There is no separate lint runner.
 
 `pnpm check:browser` runs the focused Chromium suite for browser integration, shared UI, presentation lifecycle and input changes. Minor artwork, documentation and game-data edits do not automatically require it. Install Chromium with `pnpm exec playwright install chromium` if needed. During individual game work, select the relevant checks, for example:
 
