@@ -135,6 +135,14 @@ test('pickups score once, pause freezes rules, three crashes end a run and resta
   assert.notEqual(fresh.passages, run.passages);
 });
 
+test('a full-slot slide crashes through a crystal slab the end pose has already cleared', () => {
+  const run = createRun(42);
+  run.player.x = flight.minX;
+  run.player.y = 300;
+  run.passages = [{ ...run.route.previous, x: run.distance + 81, width: 86, center: 100, gap: 100, pattern: 'rise', cleared: false }];
+  stepRun(run, { thrust: false, slide: flight.maxX - flight.minX }, dt);
+  assert.equal(run.status, 'crashed');
+});
 test('clear air saves a safe repeatable checkpoint without farming score, route changes or life refills', () => {
   const run = createRun(42);
   // Place the courier at the first real clear-air pocket, without a playthrough.

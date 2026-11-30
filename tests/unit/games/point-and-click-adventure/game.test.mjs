@@ -132,6 +132,13 @@ test('save validation rejects inconsistent progress and restores only stable dur
   const run = investigated(); const saved = snapshot(run); const restored = restore({ ...saved, pending: { path: [] }, dialogue: { lines: [] }, events: ['bad-cue'], hintLevels: { whisper: 2 } });
   assert.ok(restored); assert.deepEqual(restored.events, []); assert.equal(restored.dialogue, undefined); assert.deepEqual(restored.facts, run.facts); assert.equal(restored.pending, undefined); assert.equal('hintLevels' in restored, false);
   restored.facts.push('voice'); assert.equal(saved.facts.includes('voice'), false);
+  const fresh = snapshot(createRun());
+  assert.equal(restore({ ...fresh, facts: ['disabled'] }), undefined);
+  assert.equal(restore({ ...fresh, asked: ['brindle-memory:ready'] }), undefined);
+  assert.equal(restore({ ...fresh, asked: ['confront'] }), undefined);
+  const clockStopped = snapshot(investigated());
+  clockStopped.facts = [...clockStopped.facts, 'disabled'];
+  assert.ok(restore(clockStopped));
   for (const mutate of [s => { s.actor.x = NaN; }, s => { s.facts.push('finished'); }, s => { s.inventory.lantern = 'consumed'; }, s => { s.lantern.phase = 'sealed'; }, s => { s.room = 'bell'; }, s => { s.facts = ['guardians']; }]) {
     const bad = structuredClone(saved); mutate(bad); assert.equal(restore(bad), undefined);
   }

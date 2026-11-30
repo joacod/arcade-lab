@@ -7,7 +7,7 @@ import { disposeAll } from '../../engine/disposal.ts';
 import type { GameSession } from '../../engine/session.ts';
 import { createHost } from '../../engine/browser/host.ts';
 import { createClock, FIXED_STEP } from '../../engine/clock.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createMatch, pauseMatch, stepMatch, takeEvents } from './game.ts';
 import type { FighterId } from './content.ts';
 import { bindInput } from './input.ts';
@@ -178,7 +178,7 @@ export function mountDuel(container: HTMLElement, onExit: () => void, fullscreen
       playing: () => screen === 'playing',
       clearInput: () => input?.clear(),
       suspend,
-      shouldSuspend: () => screen === 'playing' && document.activeElement !== host.surface && !Object.values(ui.controls).includes(document.activeElement as HTMLButtonElement)
+      playable: () => playableWhile(screen === 'playing', [host.surface, ...Object.values(ui.controls)])
     });
     bindPageLifetime({
       signal: host.signal,

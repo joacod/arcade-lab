@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createRun } from '../../../src/games/point-and-click-adventure/game.ts';
+import { createRun, dispatch, startScene } from '../../../src/games/point-and-click-adventure/game.ts';
 import { SAVE_KEY, encode, snapshot } from '../../../src/games/point-and-click-adventure/save.ts';
 
 // Protect the DOM/scene boundary and replaced-control focus in one bounded check.
@@ -65,4 +65,36 @@ test('direct scene actions and casebook choices retain usable focus', async ({ p
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.locator('.play-surface')).toBeFocused();
+});
+
+test('hiding the page pauses victory audio', async ({ page }) => {
+  await page.route(/\/src\/engine\/browser\/audio\.ts(?:\?.*)?$/, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}
+      const original = createGameAudio;
+      createGameAudio = (...args) => {
+        const audio = original(...args);
+        const pause = audio.pause.bind(audio);
+        audio.pause = () => { window.audioPaused = (window.audioPaused ?? 0) + 1; pause(); };
+        return audio;
+      };` });
+  });
+  const run = createRun();
+  run.inventory.brush = run.inventory.poker = 'consumed';
+  run.inventory.longBrush = run.inventory.cabinetKey = run.inventory.windingKey = 'inventory';
+  run.facts = ['introduced', 'vent', 'tubeOpen', 'mechanism', 'cabinetOpen', 'music', 'photoLit', 'testimony', 'record', 'fraud', 'guardians', 'confronted', 'chain', 'ward', 'mirror'];
+  run.lantern = { occupant: 'guest', phase: 'sealed' };
+  startScene(run, 'ending');
+  dispatch(run, { kind: 'skip' });
+  await page.goto('/');
+  await page.evaluate(({ key, value }) => localStorage.setItem(key, value), { key: SAVE_KEY, value: encode(snapshot(run), null) });
+  await page.getByRole('link', { name: 'Open game: The Thirteenth Guest', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue saved adventure', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Case closed', exact: true })).toBeVisible();
+  const before = await page.evaluate(() => window.audioPaused ?? 0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  expect(await page.evaluate(() => window.audioPaused ?? 0)).toBeGreaterThan(before);
 });

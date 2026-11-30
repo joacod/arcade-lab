@@ -72,7 +72,7 @@ export function results(run: Run) {
     title: motes === total ? 'Keeper of every spark' : run.deaths === 0 ? 'A perfectly wound journey' : 'The hollow remembers you' };
 }
 export function pauseRun(run: Run, paused: boolean) {
-  if (run.status === 'active' && paused) run.status = 'paused';
+  if (run.status === 'active' && paused) { run.status = 'paused'; run.player.buffer = 0; }
   else if (run.status === 'paused' && !paused) run.status = 'active';
 }
 export function takeEvents(run: Run): HollowEvent[] { const events = run.events; run.events = []; return events; }

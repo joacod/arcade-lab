@@ -9,10 +9,16 @@
     "pnpm": "12.18.0"
   },
   "scripts": {
+    "preinstall": "node scripts/toolchain.mjs",
+    "predev": "node scripts/toolchain.mjs",
     "dev": "vite --host 127.0.0.1",
+    "prebuild": "node scripts/toolchain.mjs",
     "build": "vite build",
+    "prepreview": "node scripts/toolchain.mjs",
     "preview": "vite preview --host 127.0.0.1",
+    "precheck": "node scripts/toolchain.mjs",
     "check": "tsc --noEmit && node --test \"tests/unit/**/*.test.mjs\" && vite build",
+    "precheck:browser": "node scripts/toolchain.mjs",
     "check:browser": "playwright test",
     "screenshot": "node scripts/screenshot.mjs"
   },

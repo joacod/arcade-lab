@@ -25,6 +25,8 @@ See the [game catalog](CATALOG.md) for descriptions, controls and theme options.
 
 ## Play locally
 
+Use the Node version in `.node-version` and the pnpm version pinned in `package.json`.
+
 ```sh
 git clone https://github.com/joacod/arcade-lab.git
 cd arcade-lab

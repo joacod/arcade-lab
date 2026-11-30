@@ -2,7 +2,7 @@ import { defaultTheme } from '../../common/ui/theme-choices.ts';
 import type { FullscreenControl } from '../../engine/browser/fullscreen.ts';
 import { createPreparationScope, createReadiness } from '../../engine/browser/preparation.ts';
 import { disposeAll } from '../../engine/disposal.ts';
-import { bindPageLifetime, bindSessionFocus } from '../../engine/browser/session.ts';
+import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createRun, pauseRun, stepRun, takeEvents } from './game.ts';
 import { validateContent } from './content-validation.ts';
 import { releaseChoice, selectUpgrade } from './progression.ts';
@@ -120,8 +120,10 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       }
       return false;
     }
+    let graphicsBroken = false;
     function graphicsFailure() {
-      if (disposed) return;
+      if (disposed || graphicsBroken) return;
+      graphicsBroken = true;
       const failed = appearance;
       suspend(); preparation.cancel();
       presentation.dispose(); activeAssets?.dispose(); activeAssets = undefined;
@@ -130,7 +132,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       ui.assetStatus(`Graphics interrupted. Your run is preserved. ${reportFailure ? 'Retry artwork to continue.' : 'Recovering Arcade; resume when ready.'}`);
       readiness.watch(() => {
         if (reportFailure) { reportFailure = false; return Promise.resolve(false); }
-        return selectTheme('arcade');
+        return Promise.resolve(selectTheme('arcade')).then(ok => { if (ok) graphicsBroken = false; return ok; });
       });
     }
     function applyInterface() {
@@ -167,19 +169,23 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       } else if (action === 'pause' && screen === 'playing') {
         pauseRun(run, true); syncScreen();
       } else if (action === 'resume' && screen === 'paused') {
-        if (!document.hidden && document.hasFocus()) { sound.activate(); pauseRun(run, false); syncScreen(); }
+        if (!document.hidden && document.hasFocus()) {
+          sound.activate();
+          if (run.status === 'choosing') { suspendedChoice = false; transition('choosing'); }
+          else { pauseRun(run, false); syncScreen(); }
+        }
       }
     }
     function suspend() {
       if (disposed) return;
       sound.pause();
       input.clear(); clock.reset(); confirmations.clear(); pointers.clear();
-      if (screen === 'choosing') suspendedChoice = true;
+      if (screen === 'choosing') { suspendedChoice = true; transition('paused', false); }
       else if (screen === 'playing') { pauseRun(run, true); syncScreen(false); }
     }
     bindPageLifetime({ signal: host.signal, suspend, resetTiming: () => clock.reset(), dispose });
     bindSessionFocus(host.root, { signal: host.signal, surface: host.surface, playing: () => screen === 'playing', clearInput: () => input.clear(), suspend,
-      shouldSuspend: () => screen === 'playing' ? document.activeElement !== host.surface && !Object.values(ui.controls).includes(document.activeElement as HTMLButtonElement) : !host.root.contains(document.activeElement) });
+      playable: () => playableWhile(screen === 'playing', [host.surface, ...Object.values(ui.controls)], [host.root]) });
     host.root.addEventListener('keydown', event => {
       if (event.code === 'Enter' || event.code === 'Space') confirmations.add(event.code);
     }, { signal: host.signal, capture: true });
@@ -189,7 +195,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
     pauseRun(run, true); transition('title', false);
     host.start(now => {
       if (!readiness.ready) return;
-      if (screen === 'choosing' && run.progression.confirming && !confirmations.size && !pointers.size
+      if (screen === 'choosing' && !suspendedChoice && run.progression.confirming && !confirmations.size && !pointers.size
         && !document.hidden && document.hasFocus() && host.root.contains(document.activeElement)) {
         releaseChoice(run);
         if (run.status === 'active' && suspendedChoice) { pauseRun(run, true); suspendedChoice = false; }
@@ -205,7 +211,7 @@ export function mountClearing(container: HTMLElement, onExit: () => void, fullsc
       const events = takeEvents(run);
       presentation.consume(events); overlay.consume(events); ui.consume(events); sound.consume(events);
       const view = createViewport(clearing.arena, host, run.player, viewMode);
-      try { presentation.resize(host); presentation.draw(run, view); } catch { graphicsFailure(); }
+      if (!graphicsBroken) try { presentation.resize(host); presentation.draw(run, view); } catch { graphicsFailure(); }
       overlay.draw(run, view, host, themes[appearance], input.stick, now / 1000);
       ui.update(run);
     });

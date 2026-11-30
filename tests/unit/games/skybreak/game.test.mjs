@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, stepRun, pauseRun, takeEvents, bossTargets, bossLanes, enemyCharge, idle } from '../../../../src/games/skybreak/game.ts';
+import { createRun, stepRun, pauseRun, takeEvents, bossTargets, bossLanes, enemyCharge, fanAngles, idle } from '../../../../src/games/skybreak/game.ts';
 import { aircraft, flight, fortress, supplies, waves, volleyWindup } from '../../../../src/games/skybreak/content.ts';
 import { flightView } from '../../../../src/games/skybreak/presentation.ts';
 import { sweptCircle } from '../../../../src/engine/collision.ts';
@@ -116,6 +116,14 @@ function bossRun() {
   const run = isolated(); run.nextSupply = supplies.length; run.elapsed = fortress.at;
   stepRun(run, idle, dt); return run;
 }
+test('the fan telegraph uses one angle per bullet', () => {
+  for (const phase of [1, 2]) {
+    const count = phase === 2 ? 9 : 7;
+    const angles = fanAngles(phase);
+    assert.equal(angles.length, count);
+    angles.forEach((angle, i) => assert.ok(Math.abs(angle - (i - (count - 1) / 2) * 0.21) < 1e-12));
+  }
+});
 test('Skybreak fortress entrance, telegraphed patterns, phase change, and damage stay in simulation', () => {
   const run = bossRun(), b = run.boss;
   run.bullets.push({ x: b.x, y: b.y, vx: 0, vy: 0, radius: 3, owner: 'player' });

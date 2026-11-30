@@ -174,6 +174,10 @@ export function createGameMenu<Action extends string, Screen extends string>(roo
       retryArt.hidden = state !== 'failed';
       status('.game-menu-art-status', state === 'loading' ? 'Preparing artwork…' : state === 'failed' ? 'Artwork could not load. Retry or choose another theme.' : '');
       actions.forEach((button, i) => { if (config.actions[i]!.requiresReady !== false) button.disabled = state !== 'ready'; });
+      const quit = actions.find(button => button.dataset.menuAction === 'quit');
+      if (state === 'ready' && screen === 'title' && !settingsOpen && !document.hidden && document.hasFocus() && document.activeElement === quit) {
+        actions.find(button => !button.hidden && !button.disabled)?.focus({ preventScroll: true });
+      }
       if (state !== 'loading' && returnFromRetry) {
         if (document.activeElement === body && !document.hidden && document.hasFocus()) {
           (state === 'failed' ? retryArt : settingsOpen ? back : actions.find(button => !button.hidden && !button.disabled))?.focus({ preventScroll: true });
