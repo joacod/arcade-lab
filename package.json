@@ -3,10 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": ">=26.0.0 <27",
-    "pnpm": "12.18.0"
+    "pnpm": "12.28.0"
   },
   "scripts": {
     "preinstall": "node scripts/toolchain.mjs",
@@ -23,10 +23,10 @@
     "screenshot": "node scripts/screenshot.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "sharp": "0.35.5",
+    "@playwright/test": "1.65.2",
+    "sharp": "0.35.6",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.4.2"
   },
   "dependencies": {
     "audiobits": "0.7.0"

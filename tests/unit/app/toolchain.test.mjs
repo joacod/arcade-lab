@@ -16,10 +16,10 @@ test('the toolchain rejects a different Node or pnpm, and accepts the declared p
   const pnpm = toolchainFailure({
     nodeVersion: '26.13.1', declared, packageManager: pkg.packageManager, userAgent: 'pnpm/9.0.0 npm/? node/v26.13.1',
   });
-  assert.match(pnpm, /requires pnpm@12\.18\.0/);
+  assert.match(pnpm, new RegExp(`requires ${pkg.packageManager.replaceAll('.', '\\.')}`));
   assert.match(pnpm, /pnpm 9\.0\.0/);
   assert.equal(toolchainFailure({
-    nodeVersion: '26.13.1', declared, packageManager: pkg.packageManager, userAgent: 'pnpm/12.18.0 npm/? node/v26.13.1',
+    nodeVersion: '26.13.1', declared, packageManager: pkg.packageManager, userAgent: `pnpm/${pkg.engines.pnpm} npm/? node/v26.13.1`,
   }), '');
 });
 
