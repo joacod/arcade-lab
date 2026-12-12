@@ -49,7 +49,7 @@ Autosave runs after completed interactions, movement, conversations and scene en
 
 This game is the collection’s local-persistence exception. A browser mount is still fresh; continuation is an explicit title-screen action. **Resume** continues the currently paused session. **Play** and **Restart** begin a new case. The save envelope holds the latest snapshot and one previous distinct snapshot, which subsequent progress replaces. **Continue saved adventure** loads the latest valid state. **Recover backup adventure** appears only when the latest state is unreadable and the backup is valid. Normal startup never offers both. It is a rolling recovery point, not a permanent archive of the previous playthrough.
 
-The local key is `arcade-lab:thirteenth-guest:v1`. The envelope validates schema, story identity, content revision, known IDs, inventory ownership, geometry and important puzzle invariants before installing state. It excludes input, queued commands, active dialogue, audio, presentation and DOM state. Unknown versions and unreadable data remain intact. A valid backup can still be loaded if the current snapshot is damaged; that visit does not overwrite the damaged envelope. Storage failure leaves the current visit playable and reports the failure. Writes compare against the value last observed by this session and refuse a detected change from another tab. There is no server, cloud sync or account requirement.
+The local key is `arcade-lab:thirteenth-guest:v1`. The envelope validates schema, story identity, content revision, known IDs, inventory ownership, geometry and important puzzle invariants before installing state. It excludes input, queued commands, active dialogue, audio, presentation and DOM state. Unknown versions and unreadable data remain intact. A valid backup can still be loaded if the current snapshot is damaged; that visit does not overwrite the damaged envelope. The game checks a new envelope before writing it. An exhausted key request without the household key invalidates that snapshot. A save warning stays visible in the game header and menus while play continues. Transient write failures can retry on further progress or Resume. Writes compare against the value last observed by this session and refuse a detected change from another tab. There is no server, cloud sync or account requirement.
 
 ## Source ownership and adaptation
 
@@ -65,7 +65,7 @@ All adventure-specific code lives in [`src/games/point-and-click-adventure/`](..
 | [`journal.ts`](../../../src/games/point-and-click-adventure/journal.ts) | Conversation entries, duplicate suppression, search and migration of older transcripts |
 | [`save.ts`](../../../src/games/point-and-click-adventure/save.ts) | Stable snapshots, validation and reconstruction of durable state |
 | [`storage.ts`](../../../src/games/point-and-click-adventure/storage.ts) | Browser storage, rolling backup, conflict detection and failure feedback |
-| [`interaction.ts`](../../../src/games/point-and-click-adventure/interaction.ts) | Contextual action labels and their semantic commands, shared by mouse, touch and keyboard targets |
+| [`interaction.ts`](../../../src/games/point-and-click-adventure/interaction.ts) | Current target names, inspection text, action labels and semantic commands for mouse, touch and keyboard |
 | [`ui.ts`](../../../src/games/point-and-click-adventure/ui.ts), [`style.css`](../../../src/games/point-and-click-adventure/style.css) | Native scene targets through the uniform world transform, contextual controls, dismissible panels and focus preservation |
 | [`input.ts`](../../../src/games/point-and-click-adventure/input.ts) | Shared action-button bindings and floor-click translation through the uniform world transform |
 | [`presentation.ts`](../../../src/games/point-and-click-adventure/presentation.ts) | Shared Canvas composition for Arcade and Deluxe, complete character cels, stateful props, cosmetic motion and the uniform world transform |
@@ -73,9 +73,43 @@ All adventure-specific code lives in [`src/games/point-and-click-adventure/`](..
 | [`sound.ts`](../../../src/games/point-and-click-adventure/sound.ts) | AudioBits recipes, cue admission and shared audio lifecycle composition |
 | [`app.ts`](../../../src/games/point-and-click-adventure/app.ts) | Synchronous mounting, shared host/menu/focus owners, fixed stepping, saves and disposal |
 
-To adapt the foundation, replace the typed room/cast/item/evidence definitions and authored scene text together with their story rules in `game.ts`. Update the validation dependencies and give a different adventure its own story identity and save namespace. Presentation roles, crops, anchors and validation live in `art.ts`, with drawing in `presentation.ts`; logical geometry stays in content. Deluxe's lazy artwork definition lives in `deluxe.ts`, with its local [brief and export contract](../../../src/games/point-and-click-adventure/art/DELUXE.md). The current case uses clear rectangular floors, while the router also handles connected floor cells. In development, `?adventureDebug` draws the walkable cells.
+To adapt the foundation, replace the typed room/cast/item/evidence definitions and authored scene text together with their story rules in `game.ts`. Update the validation dependencies and give a different adventure its own story identity and save namespace. Presentation roles, crops, anchors and validation live in `art.ts`, with drawing in `presentation.ts`; logical geometry stays in content. Deluxe's lazy artwork definition lives in `deluxe.ts`, with its local [brief and export contract](../../../src/games/point-and-click-adventure/art/DELUXE.md). The kitchen and library use connected floor cells around their tables. The other rooms each use a rectangular floor. The renderer skips unchanged frames when paused, at victory or idle with reduced motion. It still responds to viewport, pose and system motion changes.
 
 The pure rules accept semantic commands and emit semantic audio cues. No rule depends on DOM focus, animation completion, sound completion or frame rate. The browser session owns scheduling and storage, while decorative time belongs to presentation. Selecting a tool, a journal view or evidence cards is UI state, not story progression.
+
+## Review a scene
+
+Run `pnpm review:guest` to list fixture URLs, targets, owners and artwork sizes. The [review command](../../../scripts/review-guest.mjs) can start a temporary Vite server and Chromium, issue one semantic action, print the state as JSON and optionally capture a frame. It uses the same [development fixtures](../../../src/games/point-and-click-adventure/review.ts) as interactive review.
+
+```sh
+pnpm review:guest gallery --target portrait
+pnpm review:guest kitchen --target tube --item longBrush --geometry --steps 16 --deluxe --capture /tmp/guest-walk.png
+```
+
+Without `--steps`, the command stops at arrival. A count steps forward from dispatch. For real input, run `pnpm dev`, open the printed origin with `/the-thirteenth-guest/?adventureReview=kitchen` and select **Review fixture**. This uses an isolated, validated in-memory save. Play and Restart still start a new case. Only the development build enables the query parameters and review bridge.
+
+| Fixture | Starting point |
+| --- | --- |
+| `evelyn` | Hall before the first greeting |
+| `kitchen` | Extended brush assembled, high cleanout still blocked |
+| `gallery` | Clock disconnected, vent evidence undiscovered |
+| `bell` | Ward restored, empty lantern ready for the Guest |
+
+Add `&adventureDebug=pivots` for geometry with character baselines and Wren’s current pose. Green outlines show walkable cells, red shading marks excluded floor, yellow dots show approaches and orange dots mark entrance landings. White marks show Wren's feet and path. Cyan rectangles show logical target bounds and dashed pink outlines show actual DOM buttons after touch padding. Using `?adventureDebug` alone draws geometry **with normal saving**.
+
+During fixture play, `window.__guestReview.state()` returns a detached view of the room, target IDs, world coordinates, viewport hit boxes, inventory, facts, movement and dialogue. Use `pause()` and `play()` on that object to hold and release automatic stepping. `reset()` restores the starting fixture. Dispatch, reset and stepping hold the simulation clock. The game’s pause menu still requires Resume.
+
+```js
+const review = window.__guestReview
+review.reset()
+review.dispatch({ kind: 'target', target: 'tube', verb: 'use', item: 'longBrush' })
+review.step(16)
+review.stepUntil('arrival')
+review.stepUntil('idle')
+review.play()
+```
+
+Each step uses the normal fixed update. `stepUntil` accepts `arrival`, `idle` or `dialogue` and returns the reached flag, step count and resulting state. It stops if the goal needs further input or exceeds the bound. For a hit-testing or focus issue, repeat the action with real controls. See [point-and-click authoring](../../../.agents/skills/arcade-lab/references/point-and-click.md).
 
 ## Story and presentation
 

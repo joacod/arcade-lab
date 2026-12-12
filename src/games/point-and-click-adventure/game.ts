@@ -2,6 +2,7 @@ import { rooms, targetIds, getTarget, items, itemIds, deductions, evidence, scen
 import { beginEntry, finishEntry, retainInvitation, type JournalEntry } from './journal.ts';
 import { topics, responseKey, greetingKey, returnToAvailableTopics } from './conversation.ts';
 export { topics } from './conversation.ts';
+import { targetState } from './interaction.ts';
 import { project, route } from './navigation.ts';
 export type Cue = 'discovery' | 'ghost' | 'mechanism' | 'seal' | 'music' | 'bell';
 export type TargetCommand = { kind: 'target'; target: TargetId; verb: 'inspect' | 'interact' }
@@ -103,14 +104,16 @@ function topic(run: Run, id: string) {
   if (run.dialogue && !run.dialogue.scene) run.journal.at(-1)!.title = `${speaker} · ${choice.label}`;
 }
 function inspect(run: Run, id: TargetId) {
-  if (id === 'portrait') { flag(run, 'vent'); message(run, 'The scream bends the candle flame away from the grille and shifts soot. A physical draft.'); }
-  else if (id === 'crate') { flag(run, 'mark'); message(run, 'Vale’s V-in-a-diamond mark is stamped on the new fittings.'); }
-  else if (id === 'journal') { flag(run, 'record'); message(run, evidence.record.text); }
-  else if (id === 'tube' && has(run, 'tubeOpen')) message(run, 'Through the open cleanout: new bellows, a shaped reed and Vale’s mark. Their drive rod leads down to the service clock control, within easy reach.');
-  else if (id === 'clock' && has(run, 'disabled')) message(run, 'The clock clutch is disengaged. Its drive rod is still, and the false screaming has stopped.');
-  else if (id === 'musicBox' && has(run, 'music')) message(run, 'The melody now plays steadily. Brindle seems clearer. Lantern light on the family photograph may help her remember.');
+  if (id === 'portrait') flag(run, 'vent');
+  if (id === 'crate') flag(run, 'mark');
+  if (id === 'journal') { flag(run, 'record'); message(run, evidence.record.text); }
   else if (id === 'guest' && wardReady(run)) message(run, 'Its borrowed face is coming apart. The ward has weakened it enough for the lantern.');
-  else message(run, getTarget(id).description);
+  else message(run, targetState(run, id).description);
+}
+export function entranceLanding(entrance: TargetId) {
+  const { at, room } = getTarget(entrance);
+  const facing = at.x > 480 ? -1 : 1;
+  return { facing, point: project({ x: at.x + facing * 60, y: at.y }, rooms[room].floor) };
 }
 function interact(run: Run, id: TargetId) {
   const target = getTarget(id);
@@ -118,9 +121,10 @@ function interact(run: Run, id: TargetId) {
     if (target.destination === 'bell' && !has(run, 'confronted')) { message(run, 'Oswald bars the door.'); return; }
     const from = run.room;
     run.room = target.destination;
-    const entrance = targetIds.map(getTarget).find(t => t.room === run.room && t.destination === from);
-    run.facing = entrance && entrance.at.x > 480 ? -1 : 1;
-    run.actor = entrance ? project({ x: entrance.at.x + run.facing * 60, y: entrance.at.y }, rooms[run.room].floor) : { ...rooms[run.room].entry };
+    const entrance = targetIds.find(id => getTarget(id).room === run.room && getTarget(id).destination === from);
+    const landing = entrance && entranceLanding(entrance);
+    run.facing = landing?.facing ?? 1;
+    run.actor = landing?.point ?? { ...rooms[run.room].entry };
     run.conversation = undefined; changed(run);
     message(run, ''); run.events.push('mechanism'); return;
   }
@@ -135,12 +139,10 @@ function interact(run: Run, id: TargetId) {
   switch (id) {
     case 'brush': case 'poker': take(run, id); message(run, `${items[id].name} added to your case.`); break;
     case 'cabinet':
-      if (has(run, 'cabinetOpen')) { take(run, 'windingKey'); message(run, 'The music-box winding key is safely in your case.'); }
-      else message(run, 'Locked. Evelyn has the household key; she may be willing to lend it.');
+      message(run, owns(run, 'cabinetKey') ? 'Locked. The keyhole matches the household key.' : 'Locked. Evelyn has the household key. She may be willing to lend it.');
       break;
     case 'clock':
       if (!has(run, 'tubeOpen')) message(run, 'The lever will not move. Its drive rod is seized inside the soot-choked cleanout high above.');
-      else if (has(run, 'disabled')) inspect(run, id);
       else if (!has(run, 'mechanism')) { flag(run, 'mechanism'); run.events.push('mechanism'); message(run, 'You pull the lower test lever. The portrait screams upstairs. Its draft is explained: bellows, reed, service tube.'); }
       else { flag(run, 'disabled'); message(run, 'You disconnect the clock linkage. The false screaming stops. The mechanism remains available as evidence.'); }
       break;
@@ -157,7 +159,7 @@ function secure(run: Run) {
   else message(run, 'This housing will secure the Guest’s vessel once it is captured and sealed.');
 }
 function drawSpirit(run: Run, occupant: 'whisper' | 'guest') {
-  if (run.lantern.occupant !== 'empty') { message(run, 'The lantern already holds a presence.'); return; }
+  if (run.lantern.occupant !== 'empty') { message(run, run.lantern.occupant === 'whisper' ? 'The whisper still occupies the lantern. There is barely room for its opinions.' : 'The Guest already fills the lantern.'); return; }
   if (occupant === 'whisper' && !has(run, 'whisperLit')) { message(run, 'I cannot make out its outline.'); return; }
   if (occupant === 'guest' && !wardReady(run)) { message(run, 'A gust knocks the bellows back. Too strongly anchored.'); run.events.push('ghost'); return; }
   run.lantern = { occupant, phase: 'drawn' }; changed(run); run.events.push('ghost');
@@ -167,13 +169,20 @@ function use(run: Run, id: TargetId, item: ItemId) {
   if (!owns(run, item)) return;
   if (item === 'lens') { inspect(run, id); return; }
   if (item === 'lantern') {
+    if (id === 'whisper' && has(run, 'whisperLit')) { message(run, 'The whisper’s outline is still clear.'); return; }
+    if (id === 'photo' && has(run, 'photoLit') || id === 'emptyFrame' && has(run, 'released')) { inspect(run, id); return; }
     if (id === 'whisper') { flag(run, 'whisperLit'); message(run, 'Raking light outlines a tiny, loose spirit.'); run.events.push('ghost'); return; }
     if (id === 'photo') { flag(run, 'photoLit'); message(run, 'Warm impressions gather around the photograph.'); return; }
-    if (id === 'emptyFrame' && run.lantern.occupant === 'whisper' && run.lantern.phase === 'sealed') {
+    if (id === 'emptyFrame' && run.lantern.occupant === 'whisper') {
+      if (run.lantern.phase !== 'sealed') { message(run, 'The whisper scatters against the glass. It needs a steady seal to cross the silver lining.'); return; }
       run.lantern = { occupant: 'empty', phase: 'open' }; flag(run, 'released'); changed(run); run.events.push('seal'); message(run, '“Finally, somewhere with a view.” The whisper settles into its portrait.'); return;
     }
     if (id === 'housing') { secure(run); return; }
-    message(run, id === 'portrait' ? 'No spectral outline in this painting. The scream may have a more ordinary explanation.' : 'The lantern reveals no new impression here.'); return;
+    if (id === 'portrait') message(run, has(run, 'mechanism')
+      ? 'No spectral outline. The reed accounts for the scream.'
+      : 'No spectral outline in this painting. The scream may have a more ordinary explanation.');
+    else message(run, 'The lantern reveals no new impression here.');
+    return;
   }
   if (item === 'bellows') {
     if (id === 'whisper' || id === 'guest') drawSpirit(run, id);
@@ -186,11 +195,14 @@ function use(run: Run, id: TargetId, item: ItemId) {
     else message(run, item === 'brush' ? 'The short brush cannot reach the high grille. Its threaded head could fit something longer.' : 'The poker reaches the high latch, but cannot sweep the packed soot from the grille. Its threaded end might help.');
     return;
   }
+  if ((item === 'cabinetKey' && id === 'cabinet' && has(run, 'cabinetOpen'))
+    || (item === 'windingKey' && id === 'musicBox' && has(run, 'music'))
+    || (item === 'chalk' && id === 'ward' && has(run, 'ward'))) { inspect(run, id); return; }
   if (item === 'cabinetKey' && id === 'cabinet') { flag(run, 'cabinetOpen'); take(run, 'windingKey'); message(run, 'The cabinet opens. You take the music-box winding key.'); return; }
   if (item === 'windingKey' && id === 'musicBox') { flag(run, 'music'); run.events.push('music'); message(run, 'The familiar tune plays. Brindle steadies.'); return; }
   if (item === 'chalk' && id === 'ward') { flag(run, 'ward'); message(run, 'You complete the chalk boundary. The circle holds.'); run.events.push('seal'); return; }
   if (item === 'fork') { tool(run, item); return; }
-  message(run, `${items[item].name} does not help with ${getTarget(id).name.toLowerCase()}.`);
+  message(run, `${items[item].name} does not help with ${targetState(run, id).name.toLowerCase()}.`);
 }
 function tool(run: Run, item: ItemId) {
   if (!owns(run, item)) return;
@@ -207,8 +219,8 @@ function execute(run: Run, command: TargetCommand) {
   if (!visible(run, command.target)) return;
   const target = getTarget(command.target), facing = Math.sign(target.x + target.w / 2 - run.actor.x);
   if (facing) run.facing = facing;
-  if (command.verb === 'inspect') inspect(run, command.target);
-  else if (command.verb === 'use') use(run, command.target, command.item);
+  if (command.verb === 'use') use(run, command.target, command.item);
+  else if (command.verb === 'inspect' || targetState(run, command.target).verb === 'inspect') inspect(run, command.target);
   else interact(run, command.target);
 }
 export function dispatch(run: Run, command: Command) {
@@ -239,9 +251,9 @@ export function dispatch(run: Run, command: Command) {
     return;
   }
   if (command.kind === 'tool') { run.pending = undefined; tool(run, command.item); return; }
+  if (command.kind === 'target' && (!visible(run, command.target) || command.verb === 'use' && !owns(run, command.item))) return;
   run.conversation = undefined; run.topicPath = [];
   if (command.kind === 'target') {
-    if (!visible(run, command.target)) return;
     run.pending = undefined;
     const path = route(run.actor, getTarget(command.target).at, rooms[run.room].floor);
     if (!path) { message(run, 'There is no clear approach to that target.'); return; }

@@ -76,7 +76,9 @@ function available(run: Run, topic: TopicDefinition): boolean {
 export function topics(run: Run, person: TargetId): TopicDefinition[] {
   const parent = run.topicPath.at(-1);
   const choices = parent ? definitions.find(topic => topic.id === parent)?.children : trees[person];
-  return (choices ?? []).filter(topic => available(run, topic));
+  return (choices ?? []).filter(topic => available(run, topic)).map(topic =>
+    topic.id === 'vale-voice' && !run.facts.includes('voice')
+      ? { ...topic, label: 'How do you explain the disturbances, Professor?' } : topic);
 }
 /** Exhausted subtrees return to their parent; unfinished siblings remain reachable. */
 export function returnToAvailableTopics(run: Run) {

@@ -44,7 +44,7 @@ Arrows show required progress. The two investigations can proceed in either orde
 flowchart TD
     A[Look at portrait vent] --> F[Support manufactured-scare conclusion]
     B[Take brush and poker, then combine] --> C[Use extended brush on service tube]
-    C --> D[Interact with tube to test mechanism]
+    C --> D[Pull lower clock lever to test mechanism]
     D --> F
     K[Ask Evelyn for household key] --> L[Use key on kitchen cabinet]
     L --> M[Use winding key on music box]
@@ -63,7 +63,7 @@ flowchart TD
 
 ### The manufactured scream
 
-Looking at the portrait records its physical draft and disturbed soot. The kitchen brush is too short and the poker cannot sweep; their threaded fittings justify combining them. Using the extended brush clears the service tube. Interacting with it tests the new bellows and reed, reproducing the scream upstairs. A later interaction disconnects the clock linkage without removing evidence.
+Looking at the portrait records evidence of a physical draft. If the clock is already disconnected, the fan of soot around the silent grille still shows which way the air travelled. The kitchen brush is too short and the poker cannot sweep; their threaded fittings justify combining them. Using the extended brush clears the high service tube and frees the lower clock lever. Inspecting the tube reveals the parts. Pulling the lower lever tests the bellows and reed, reproducing the scream upstairs. A second pull disconnects the clock linkage without removing evidence.
 
 The Casebook requires exactly the draft and manufactured-scream evidence to support the fraud conclusion. Vale’s restoration mark and borrowed voice add context but are optional evidence. Wrong item combinations consume nothing; the successful brush recipe replaces both inputs with one extended brush.
 

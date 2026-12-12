@@ -20,6 +20,7 @@
     "check": "tsc --noEmit && node --test \"tests/unit/**/*.test.mjs\" && vite build",
     "precheck:browser": "node scripts/toolchain.mjs",
     "check:browser": "playwright test",
+    "review:guest": "node scripts/review-guest.mjs",
     "screenshot": "node scripts/screenshot.mjs"
   },
   "devDependencies": {

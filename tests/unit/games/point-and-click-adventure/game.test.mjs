@@ -80,6 +80,9 @@ test('walking retains its travel budget across route waypoints', () => {
 });
 test('inventory recipes are atomic and wrong uses preserve essential tools', () => {
   const run = createRun(); run.inventory.brush = run.inventory.poker = 'inventory';
+  run.room = 'kitchen';
+  dispatch(run, interaction(run, 'tube', 'longBrush').command);
+  assert.equal(run.pending, undefined);
   at(run, 'clock'); assert.equal(has(run, 'mechanism'), false); assert.equal(has(run, 'disabled'), false);
   at(run, 'tube', 'use', 'brush'); assert.equal(has(run, 'tubeOpen'), false);
   at(run, 'tube', 'use', 'poker'); assert.equal(has(run, 'tubeOpen'), false);
@@ -136,6 +139,10 @@ test('save validation rejects inconsistent progress and restores only stable dur
   assert.equal(restore({ ...fresh, facts: ['disabled'] }), undefined);
   assert.equal(restore({ ...fresh, asked: ['brindle-memory:ready'] }), undefined);
   assert.equal(restore({ ...fresh, asked: ['confront'] }), undefined);
+  const damaged = { ...fresh, asked: ['evelyn-key'] };
+  const recovered = readEnvelope(encode(damaged, fresh));
+  assert.equal(recovered.current, undefined);
+  assert.deepEqual(recovered.previous.inventory, fresh.inventory);
   const clockStopped = snapshot(investigated());
   clockStopped.facts = [...clockStopped.facts, 'disabled'];
   assert.ok(restore(clockStopped));
@@ -154,6 +161,8 @@ test('atomic save envelope recovers its backup and refuses cross-tab or failed o
   assert.equal(store.write(run), true); introduce(run); assert.equal(store.write(run), true);
   assert.equal(store.available(true), true); assert.deepEqual(store.load(true).facts, []);
   const once = raw; assert.equal(store.write(run), true); assert.equal(raw, once); // Repeated autosaves must retain the distinct backup.
+  const invalid = createRun(); invalid.asked = ['evelyn-key'];
+  assert.equal(store.write(invalid), false); assert.equal(raw, once);
   const damaged = JSON.parse(raw); damaged.current.actor.x = 'broken'; raw = JSON.stringify(damaged);
   assert.equal(readEnvelope(raw).current, undefined); assert.ok(readEnvelope(raw).previous);
   assert.equal(store.write(run), false); assert.match(reports.at(-1), /different tab/); assert.equal(raw, JSON.stringify(damaged));
@@ -200,6 +209,22 @@ test('examination waits for arrival, respects cancellation and contextual action
   assert.match(interaction(run, 'clock').label, /Disconnect clock/);
   dispatch(run, interaction(run, 'clock').command);
   assert.match(interaction(run, 'clock').label, /Examine stopped clock/);
+});
+
+test('stopping the drive first preserves the vent deduction and settled props stay settled', () => {
+  const run = createRun();
+  run.facts = ['tubeOpen', 'mechanism', 'disabled'];
+  at(run, 'portrait', 'inspect');
+  assert.match(run.message, /soot/i);
+  assert.match(interaction(run, 'portrait', 'lens').label, /silent/i);
+  dispatch(run, { kind: 'deduce', evidence: ['vent', 'mechanism'] });
+  assert.ok(has(run, 'fraud'));
+  run.events = [];
+  at(run, 'chain');
+  assert.deepEqual(run.events, ['mechanism']);
+  assert.equal(interaction(run, 'chain').command.verb, 'inspect');
+  at(run, 'chain');
+  assert.deepEqual(run.events, ['mechanism']);
 });
 
 // Repeated dialogue must not crowd out useful notes; changed answers remain distinct.
@@ -275,4 +300,6 @@ test('the complete invitation is retained before dismissing it and repairs older
   const old = snapshot(run); old.journal = [{ title: 'Arrival at Blackthorn Castle', room: 'hall', lines: [{ speaker: 'Castle', text: 'The carriage leaves.' }] }];
   assert.deepEqual(restore(old).journal[0].lines, invitation.lines);
   assert.equal(restore(old).journal[1].title, 'Arrival at Blackthorn Castle');
+  old.journal = [{ ...invitation, lines: invitation.lines.slice(0, 1) }];
+  assert.deepEqual(restore(old).journal.map(entry => entry.lines), [invitation.lines]);
 });

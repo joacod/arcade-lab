@@ -38,9 +38,9 @@ export const items: Record<ItemId, { name: string; description: string; symbol: 
 export const factIds = ['introduced', 'whisperLit', 'tutorial', 'released', 'vent', 'mark', 'tubeOpen', 'mechanism', 'disabled', 'cabinetOpen', 'music', 'photoLit', 'testimony', 'record', 'voice', 'fraud', 'guardians', 'confronted', 'chain', 'ward', 'mirror', 'finished'] as const;
 export type Fact = typeof factIds[number];
 export const evidence = {
-  vent: { name: 'A draft behind the scream', text: 'The portrait’s scream moves soot and bends the candle flame away from its grille.', source: 'Portrait vent · physical observation' },
+  vent: { name: 'A draft behind the scream', text: 'Soot has blown out from the portrait grille. Air was forced through it from behind.', source: 'Portrait vent · physical observation' },
   mechanism: { name: 'A manufactured scream', text: 'Testing the new bellows and reed reproduces the portrait scream through the service tube.', source: 'Kitchen mechanism · experiment' },
-  mark: { name: 'Vale’s restoration mark', text: 'The mark on Vale’s crate matches the newly installed mechanism. This links the work, not yet its intent.', source: 'Restoration crate · physical observation' },
+  mark: { name: 'Vale’s restoration mark', text: 'The new brass fittings in the restoration crate bear Vale’s V inside a diamond.', source: 'Restoration crate · physical observation' },
   record: { name: 'The keeper’s account', text: 'The household ward keeps the Thirteenth Guest inside. Restore chain, chalk boundary and inward mirror. The bell housing secures a captured Guest.', source: 'Keeper’s journal and engraving · document' },
   testimony: { name: 'Brindle remembers', text: 'Brindle and Oswald guarded the bell. Vale loosened its restraint, and the household drove him away.', source: 'Mrs. Brindle · testimony' },
   voice: { name: 'A voice without its owner', text: 'Vale’s reassurance echoed upstairs while he stood silent below.', source: 'Great Hall · observation' },
@@ -64,7 +64,7 @@ export const targets = {
   crate: prop('hall', 'Restoration crate', 700, 320, 110, 70, 'Examine', 'New brass fittings. Each bears Vale’s distinctive V inside a diamond.', 'prop', 'inspect'),
   whisper: prop('hall', 'Loose whisper', 390, 205, 85, 110, 'Listen', 'Something small and ill-mannered circles the chandelier.', 'ghost'),
   hallGallery: exit('hall', 'gallery', 855), hallLibrary: exit('hall', 'library', 55),
-  portrait: prop('gallery', 'Screaming portrait', 210, 135, 120, 155, 'Inspect vent', 'An ancestor with excellent lungs. Soot shifts at the grille whenever he screams.', 'prop', 'inspect'),
+  portrait: prop('gallery', 'Screaming portrait', 210, 135, 120, 155, 'Inspect vent', 'The scream bends the candle flame away from the grille and shifts soot. A physical draft.', 'prop', 'inspect'),
   oswald: prop('gallery', 'Sir Oswald', 600, 230, 90, 165, 'Talk', 'A headless knight holding his head. The heavy chain runs toward the bell door.', 'ghost'),
   emptyFrame: prop('gallery', 'Empty portrait', 420, 170, 100, 125, 'Examine', 'An empty silver-lined frame. A small household echo could make itself at home.', 'prop', 'inspect'),
   bellDoor: exit('gallery', 'bell', 850), galleryHall: exit('gallery', 'hall', 55),
@@ -78,7 +78,7 @@ export const targets = {
   poker: prop('kitchen', 'Fireplace poker', 380, 260, 35, 120, 'Take', items.poker.description),
   tube: { ...prop('kitchen', 'Service tube', 515, 95, 125, 90, 'Inspect', 'The soot-choked cleanout is high above my head. Its latch and grille are beyond the short brush. A drive rod runs down to the clock control below.', 'prop', 'inspect'), at: { x: 650, y: 405 } },
   clock: { ...prop('kitchen', 'Service clock control', 550, 265, 75, 70, 'Try lever', 'A clockwork drive and engagement lever within reach. Its rod connects to the high cleanout.'), at: { x: 650, y: 405 } },
-  cabinet: prop('kitchen', 'Household cabinet', 690, 235, 115, 150, 'Open', 'A winding key hangs behind the locked glass. Evelyn may have the household key.'),
+  cabinet: prop('kitchen', 'Household cabinet', 690, 235, 115, 150, 'Open', 'A winding key hangs behind the locked glass.'),
   kitchenLibrary: exit('kitchen', 'library', 55), kitchenGallery: exit('kitchen', 'gallery', 855),
   chain: prop('bell', 'Loose chain', 240, 270, 65, 125, 'Attach chain', 'The chain has slipped free of its marked anchor. Oswald was trying to put it back.'),
   ward: prop('bell', 'Broken ward line', 350, 370, 135, 25, 'Examine', 'A clean gap interrupts the chalk boundary. The keeper’s diagram shows a continuous line.', 'prop', 'inspect'),

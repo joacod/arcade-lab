@@ -1,5 +1,5 @@
 import { createImageResource } from '../../engine/browser/images.ts';
-import { rooms, getTarget, type Point, type TargetId, type ItemId } from './content.ts';
+import { getTarget, type Point, type TargetId, type ItemId } from './content.ts';
 import { has, roomTargets, wardReady, type Run, type Command, type TargetCommand } from './game.ts';
 import { arcadeArt, appearances, validateArtwork, walkClip, strideDistance, type AdventureArt, type CastRole, type PropRole } from './art.ts';
 import { createSceneArt } from './scene-art.ts';
@@ -32,7 +32,10 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   const sceneArt = createSceneArt(art.mode, () => resource.images);
   let disposed = false, sceneryKey = '';
   surface.append(canvas);
-  let last: { run: Run; room: Run['room']; x: number; y: number; time: number } | undefined;
+  let last: {
+    run: Run; room: Run['room']; revision: number; x: number; y: number; time: number;
+    width: number; height: number; ratio: number; reduced: boolean; role: CastRole;
+  } | undefined;
   let phase = 0, approach: TargetCommand | undefined, pose: CastRole = 'idle', poseUntil = 0;
   function react(command: Command, time: number) {
     if (command.kind === 'target' || command.kind === 'tool') {
@@ -190,8 +193,9 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   }
   return {
     canvas, prepare: resource.prepare, react, itemIcon,
+    get role() { return last?.role; },
     reset() { last = undefined; phase = 0; approach = undefined; pose = 'idle'; poseUntil = 0; sceneryKey = ''; },
-    draw(run: Run, size: { width: number; height: number; ratio: number }, debug: boolean, reduced: boolean, animationTime: number) {
+    draw(run: Run, size: { width: number; height: number; ratio: number }, reduced: boolean, animationTime: number, debug?: (c: CanvasRenderingContext2D, run: Run, role: CastRole) => void) {
       if (disposed || !resource.images.cast) return;
       // Cap both buffer axes independently of the display's DPR.
       size = { ...size, ratio: Math.min(size.ratio, 2560 / size.width, 1440 / size.height) };
@@ -204,7 +208,13 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
         if (Math.hypot(run.actor.x - at.x, run.actor.y - at.y) < 3) react(approach, animationTime);
       }
       approach = run.pending?.command;
-      last = { run, room: run.room, x: run.actor.x, y: run.actor.y, time: animationTime };
+      const role = run.pending?.path.length ? walkClip[Math.floor(phase * walkClip.length) % walkClip.length]! : animationTime < poseUntil ? pose : 'idle';
+      // A frozen clock or a settled reduced-motion pose leaves the previous pixels valid.
+      if (last && sameRoom && distance === 0 && last.revision === run.revision && last.role === role
+        && last.reduced === reduced && (reduced || last.time === animationTime)
+        && last.width === size.width && last.height === size.height && last.ratio === size.ratio) return;
+      last = { run, room: run.room, revision: run.revision, x: run.actor.x, y: run.actor.y, time: animationTime,
+        width: size.width, height: size.height, ratio: size.ratio, reduced, role };
       const width = Math.round(size.width * size.ratio), height = Math.round(size.height * size.ratio);
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       c.setTransform(size.ratio, 0, 0, size.ratio, 0, 0);
@@ -245,8 +255,6 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       for (const id of visible) if (layered(id)) layers.push({ depth: onTable(id) ? tableDepth! : getTarget(id).y + getTarget(id).h, paint: () => object(c, run, id, time) });
       layers.sort((a, b) => a.depth - b.depth);
       for (const layer of layers) if (layer.depth <= run.actor.y) layer.paint();
-      const moving = !!run.pending?.path.length;
-      const role = moving ? walkClip[Math.floor(phase * walkClip.length) % walkClip.length]! : animationTime < poseUntil ? pose : 'idle';
       shadow(c, run.actor.x, run.actor.y, 31, 8, .65);
       shadow(c, run.actor.x, run.actor.y, 16, 3);
       const lanternX = run.actor.x + run.facing * (role === 'lantern' ? 34 : 27);
@@ -273,7 +281,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       }
       if (deluxe) atmosphere(run, time, reduced);
       c.drawImage(vignette, 0, 0, WORLD.width, WORLD.height);
-      if (debug) for (const f of rooms[run.room].floor) { c.strokeStyle = '#59ffb4'; c.strokeRect(f.x, f.y, f.w, f.h); }
+      debug?.(c, run, role);
       c.restore();
     },
     dispose() {

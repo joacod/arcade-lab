@@ -12,8 +12,14 @@ export function finishEntry(journal: JournalEntry[]) {
 }
 /** Received documents remain complete even when their reading panel is dismissed. */
 export function retainInvitation(journal: JournalEntry[]) {
-  if (journal.some(entry => entry.title === invitation.title)) return false;
-  journal.unshift({ title: invitation.title, room: 'hall', lines: invitation.lines.map(line => ({ ...line })) });
+  const existing = journal.find(entry => entry.title === invitation.title);
+  if (existing) {
+    if (existing.lines.length === invitation.lines.length && invitation.lines.every((line, index) =>
+      existing.lines[index]?.speaker === line.speaker && existing.lines[index]?.text === line.text)) return false;
+    existing.lines = structuredClone(invitation.lines);
+    return true;
+  }
+  journal.unshift({ title: invitation.title, room: 'hall', lines: structuredClone(invitation.lines) });
   if (journal.length > ENTRY_LIMIT) journal.splice(1, 1);
   return true;
 }

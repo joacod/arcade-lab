@@ -9,6 +9,15 @@ Build toward the requested player experience using the actual repository as the 
 
 ## Choose the route
 
+For existing games, start with the [catalog](../../../CATALOG.md) and use the game's source map to find the affected action. Follow the shortest applicable route.
+
+| Task | First stop | Useful evidence |
+| --- | --- | --- |
+| Adventure puzzle, dialogue or item | [Point-and-click authoring](references/point-and-click.md) and the local story graph | What the player can know, try and recover on return |
+| Walking, blocked target or physical gesture | [Room staging](references/point-and-click.md#stage-an-interaction) and the game’s review tools | Approach, contact, aftermath and real input where relevant |
+| Menu, focus or HUD | [Menu guidance](references/menu-ui.md) and the local input adapter | Actual focus or tap destination |
+| Rendering cost or loading | [Presentation ownership](../../../docs/architecture.md#appearance-changes) and the local renderer | Compare the same viewport, scene, motion setting and theme before and after |
+
 ### Create a new game
 
 Read the [catalog](../../../CATALOG.md), [architecture](../../../docs/architecture.md) and [Prototype guide](../../../docs/prototype.md). Identify the core actions, decisions, progression and outcomes that make this game worth playing. Use the relevant section of [genre guidance](references/genre-guidance.md) when applicable; a new genre can borrow infrastructure without borrowing another game's rules.

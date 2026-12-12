@@ -156,6 +156,8 @@ pnpm check:browser tests/browser/common/appearance.spec.ts
 
 The [startup suite](../tests/browser/app/startup.spec.ts) gives every catalog entry one ready-presentation/start smoke. Shared contracts use representative checks for required-artwork retry, paused-run presentation replacement, host suspension/disposal, cancelled lazy imports, captured input and native audio activation races. Deterministic rules, image validation, cancellation and replacement rollback stay in Node. Existing bounded simulation checks remain useful when they protect mechanics cheaply; they are not a template for adding gameplay bots or browser journeys.
 
+For targeted scene review, follow the owning game’s guide. Development-only controls may inspect detached state or drive the existing fixed step through the session. Keep review entry points out of production, isolate fixtures from player storage and release inspection hooks with the session.
+
 Playwright uses two workers with sequential tests within each file, one local Vite server per invocation, fresh page/context fixtures and Chromium only. A process already listening on port 5173 is the suite's server, including one left open from another checkout. Keep retries, routine screenshots, video and tracing off; enable diagnostics only for a concrete failure. The on-demand `pnpm screenshot` command maintains collection previews independently of tests. Timing comparisons belong in the task response, never in committed benchmark artifacts.
 
 ## Documentation ownership

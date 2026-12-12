@@ -52,6 +52,8 @@ Preserve roles in speed, reach and exposure rather than shortening every move. S
 
 ## Point-and-click adventure
 
+Use [point-and-click authoring](point-and-click.md) for a puzzle change, staged interaction or focused scene review.
+
 **Design question:** Is the player working out a fictional problem, or searching through interface instructions? Prefer direct contextual actions when a target has an obvious default. Keep alternate item use and combinations deliberate. Hover/focus labels can identify an action without a permanent verb panel or a second list of the room. Keep inventory, notes and controls documentation available on demand through the existing menu conventions.
 
 For an embodied character, define when each action requires proximity. Apply the chosen rule consistently to examining, reading, talking, collecting and using items. Route to an authored approach point and commit the action only on arrival; replacing or cancelling an approach must not disclose its clue or apply its effect. Inventory-only operations need no walk. Any intentional remote observation should be explicit in the game's design, not an accidental shortcut in dispatch.

@@ -8,11 +8,12 @@ import { disposeAll } from '../../engine/disposal.ts';
 import { createGameMenu, menuActions, type CommonMenuIntent } from '../../common/ui/menu.ts';
 import { createThemeChoices } from '../../common/ui/theme-choices.ts';
 import { contentErrors } from './content-validation.ts';
-import { createRun, dispatch, introduce, stepRun, takeEvents, type Command } from './game.ts';
+import { createRun, dispatch, introduce, stepRun, takeEvents, type Command, type Run } from './game.ts';
 import { bindInput } from './input.ts';
 import { createPresentation } from './presentation.ts';
 import { arcadeArt, appearances, type Appearance } from './art.ts';
 import { createSound } from './sound.ts';
+import { createReview, geometry } from './review.ts';
 import { createSaveStore } from './storage.ts';
 import { rooms } from './content.ts';
 import { createUI } from './ui.ts';
@@ -20,8 +21,9 @@ import './style.css';
 type Screen = 'title' | 'playing' | 'paused' | 'victory';
 export function mountAdventure(container: HTMLElement, onExit: () => void, fullscreen: FullscreenControl): GameSession {
   let disposed = false, screen: Screen = 'title', run = createRun(), savedRevision = -1, presentationTime = 0;
+  let failedRevision = -1;
   let appearance: Appearance = 'arcade';
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const clock = createClock();
   const preparation = createPreparationScope();
   let host: ReturnType<typeof createHost>, ui: ReturnType<typeof createUI>, input: ReturnType<typeof bindInput>;
@@ -35,7 +37,6 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
   try {
     const errors = contentErrors();
     if (errors.length) throw new Error(`Invalid adventure content: ${errors.join('; ')}`);
-    const debug = import.meta.env.DEV && new URLSearchParams(window.location.search).has('adventureDebug');
     function suspend() {
       input?.clear(); clock.reset(); sound?.pause();
       if (screen === 'playing') show('paused', false);
@@ -43,15 +44,26 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
     host = createHost(container, { fullscreen, className: 'adventure-game', label: 'The Thirteenth Guest',
       surfaceLabel: 'Blackthorn Castle. Click people to talk, objects to investigate and doorways to enter. Tab and Enter also activate scene targets. I opens inventory, B opens the casebook, X cancels, P pauses.',
       onDisplayChange: suspend, onFullscreenChange: () => menu?.fullscreen(host.fullscreenAvailable, host.fullscreen) });
+    const params = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
+    const debug = import.meta.env.DEV && params?.has('adventureDebug') ? geometry(host.root, params.get('adventureDebug') === 'pivots') : undefined;
     ui = createUI(host.root, host.surface, host.signal, send, id => presentation?.itemIcon(id));
     sound = createSound(message => { if (!disposed) menu?.soundStatus(message); });
     input = bindInput(host.surface, ui.controls, () => screen === 'playing' && !run.dialogue, send, host.signal);
-    let storage: Pick<Storage, 'getItem' | 'setItem'>;
-    try { storage = window.localStorage; } catch { storage = { getItem() { throw new Error('Storage unavailable'); }, setItem() { throw new Error('Storage unavailable'); } }; }
+    const review = import.meta.env.DEV && params?.has('adventureReview') ? createReview(params.get('adventureReview') || 'evelyn', {
+      root: host.root, signal: host.signal, playing: () => screen === 'playing' && readiness.ready,
+      run: () => run, role: () => presentation?.role, resetClock: clock.reset, send, advance: frame,
+      reset(next) { installRun(next); draw(); },
+    }) : undefined;
+    const storage = review?.storage ?? {
+      getItem: (key: string) => window.localStorage.getItem(key),
+      setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+    };
     const saveInfo = document.createElement('p'); saveInfo.hidden = true;
+    saveInfo.className = 'adventure-save-warning'; saveInfo.setAttribute('role', 'status');
     saves = createSaveStore(storage, message => { saveInfo.textContent = message; saveInfo.hidden = !message; });
     const savedButtons = document.createElement('div'); savedButtons.className = 'adventure-saves';
     const current = document.createElement('button'); current.type = 'button'; current.textContent = 'Continue saved adventure';
+    if (import.meta.env.DEV && review) current.textContent = 'Review fixture';
     const previous = document.createElement('button'); previous.type = 'button'; previous.textContent = 'Recover backup adventure';
     current.addEventListener('click', () => load(false), { signal: host.signal }); previous.addEventListener('click', () => load(true), { signal: host.signal });
     savedButtons.append(current, previous);
@@ -91,7 +103,7 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
         request.signal.addEventListener('abort', cancel, { once: true });
         await candidate.prepare();
         if (!request.current()) return false;
-        candidate.draw(run, host, debug, reduced, presentationTime);
+        candidate.draw(run, host, motion.matches, presentationTime, debug);
         const previous = presentation;
         host.surface.append(candidate.canvas); presentation = candidate; candidate = undefined;
         request.signal.removeEventListener('abort', cancel);
@@ -129,6 +141,10 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
       screen = next; clock.reset(); input.clear(); refreshSaves();
       menu.description.textContent = next === 'title' ? `Point & click adventure · ${appearances[appearance]}` : next === 'victory' ? 'The castle was haunted. The ghosts were never the problem.' : rooms[run.room].name;
       savedButtons.hidden = next !== 'title'; premise.hidden = next !== 'title'; newRunNotice.hidden ||= next !== 'title';
+      if (next === 'playing') {
+        failedRevision = -1;
+        ui.header.insertBefore(saveInfo, ui.pause);
+      } else details.insertBefore(saveInfo, artStatus);
       menu.show(next, focus);
       if (next === 'victory') menu.heading.textContent = 'Case closed';
       ui.update(run, true);
@@ -138,7 +154,12 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
       if (!readiness.ready) return;
       const loaded = saves.load(backup); if (!loaded) return;
       cancelArtwork();
-      run = loaded; savedRevision = run.saveRevision; presentationTime = 0; presentation?.reset(); ui.reset(); sound.reset(); sound.activate(); show(run.status === 'complete' ? 'victory' : 'playing');
+      installRun(loaded);
+      sound.activate();
+    }
+    function installRun(next: Run) {
+      run = next; savedRevision = run.saveRevision; presentationTime = 0;
+      presentation?.reset(); ui.reset(); sound.reset(); show(run.status === 'complete' ? 'victory' : 'playing');
     }
     function act(intent: CommonMenuIntent) {
       if (disposed) return;
@@ -147,6 +168,7 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
       if (!readiness.ready) return;
       cancelArtwork();
       if (intent === 'start' || intent === 'restart') {
+        if (import.meta.env.DEV) review?.resumeClock();
         run = createRun(); savedRevision = -1; presentationTime = 0; presentation?.reset(); ui.reset(); sound.reset(); sound.activate(); introduce(run); show('playing'); ui.showLetter();
       } else if (intent === 'resume') { sound.activate(); show('playing'); }
     }
@@ -156,18 +178,27 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
       if (!run.pending) presentation?.react(command, presentationTime);
       ui.update(run);
     }
+    function frame(steps: number) {
+      for (; steps > 0; steps--) { stepRun(run, FIXED_STEP); presentationTime += FIXED_STEP; }
+      ui.update(run);
+      if (run.events.length) sound.consume(takeEvents(run));
+      if (!run.pending && !run.dialogue && run.saveRevision !== savedRevision && run.saveRevision !== failedRevision) {
+        if (saves.write(run)) savedRevision = run.saveRevision;
+        else failedRevision = run.saveRevision;
+      }
+      if (run.status === 'complete') show('victory');
+      draw();
+    }
+    function draw(time = presentationTime) {
+      try { presentation?.draw(run, host, motion.matches, time, debug); }
+      catch { recoverArtwork(); }
+    }
     show('title');
     host.start(now => {
       if (!readiness.ready) return;
-      if (screen === 'playing') {
-        for (const action of input.read().pressed) ui.action(action);
-        for (let steps = clock.advance(now); steps > 0; steps--) { stepRun(run, FIXED_STEP); presentationTime += FIXED_STEP; }
-        ui.update(run); sound.consume(takeEvents(run));
-        if (!run.pending && !run.dialogue && run.saveRevision !== savedRevision) { savedRevision = run.saveRevision; saves.write(run); }
-        if (run.status === 'complete') show('victory');
-      }
-      try { presentation?.draw(run, host, debug, reduced, screen === 'title' ? now / 1000 : presentationTime); }
-      catch { recoverArtwork(); }
+      if (screen !== 'playing') { draw(screen === 'title' ? now / 1000 : presentationTime); return; }
+      for (const action of input.read().pressed) ui.action(action);
+      frame(review?.frozen ? 0 : clock.advance(now));
     });
     return { dispose };
   } catch (error) { dispose(); throw error; }
