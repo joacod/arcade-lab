@@ -1,7 +1,7 @@
 import { validateImageDimensions, type ImageDimensions } from '../../engine/browser/images.ts';
 import { propFrames } from './art/prop-frames.ts';
 import { equipmentFrames } from './art/equipment-frames.ts';
-import type { ItemId } from './content.ts';
+import { itemIds, type ItemId } from './content.ts';
 export { propFrames };
 export { equipmentFrames };
 export type PropRole = keyof typeof propFrames;
@@ -18,19 +18,13 @@ export const artwork = {
   equipment: new URL('./art/equipment.webp', import.meta.url).href,
   service: new URL('./art/service.webp', import.meta.url).href,
 };
-interface ItemFrame { sheet: 'props' | 'equipment'; frame: { x: number; y: number; w: number; h: number } }
-export const itemFrames: Record<ItemId, ItemFrame> = {
-  lens: { sheet: 'equipment', frame: equipmentFrames.lens },
-  chalk: { sheet: 'equipment', frame: equipmentFrames.chalk },
-  longBrush: { sheet: 'equipment', frame: equipmentFrames.longBrush },
-  cabinetKey: { sheet: 'equipment', frame: equipmentFrames.cabinetKey },
-  windingKey: { sheet: 'equipment', frame: equipmentFrames.windingKey },
-  brush: { sheet: 'equipment', frame: equipmentFrames.brush },
-  poker: { sheet: 'props', frame: propFrames.poker },
-  lantern: { sheet: 'props', frame: propFrames.lantern },
-  bellows: { sheet: 'props', frame: propFrames.bellows },
-  fork: { sheet: 'props', frame: propFrames.fork },
-};
+// Both themes register inventory drawings under the item ID.
+export function iconFrame(art: AdventureArt, id: ItemId | 'satchel' | 'casebook') {
+  if (id === 'poker' || id === 'lantern' || id === 'bellows' || id === 'fork') {
+    return { sheet: 'props', frame: art.propFrames[id] };
+  }
+  return { sheet: 'equipment', frame: art.equipmentFrames[id] };
+}
 // Whole cels, with independently inspected hip/boot registration. The reach
 // drawing is shorter because Wren bends; it keeps the standing drawing's scale.
 export const castFrames = {
@@ -75,11 +69,10 @@ export interface AdventureArt {
   propFrames: Record<PropRole, Frame>;
   equipmentFrames: Record<keyof typeof equipmentFrames, Frame>;
   serviceFrames: Record<keyof typeof serviceFrames, Frame>;
-  itemFrames: Record<ItemId, ItemFrame>;
   dimensions: Record<keyof typeof artwork, readonly [number, number]>;
 }
 export const arcadeArt: AdventureArt = {
-  mode: 'arcade', artwork, castFrames, propFrames, equipmentFrames, serviceFrames, itemFrames,
+  mode: 'arcade', artwork, castFrames, propFrames, equipmentFrames, serviceFrames,
   dimensions: {
     hall: [960, 540], gallery: [960, 540], library: [960, 540], kitchen: [960, 540], bell: [960, 540],
     actions: [740, 627], cast: [1536, 1024], walk: [1536, 1024], props: [1254, 1254], equipment: [1254, 1254], service: [1536, 1024],
@@ -87,13 +80,26 @@ export const arcadeArt: AdventureArt = {
 };
 export function validateArtwork(art: AdventureArt, dimensions: ImageDimensions): string[] {
   const errors = validateImageDimensions(dimensions, art.dimensions);
-  for (const [sheet, frames] of [['cast', art.castFrames], ['props', art.propFrames], ['equipment', art.equipmentFrames], ['service', art.serviceFrames]] as const) {
-    for (const [role, frame] of Object.entries(frames)) {
-      const source = sheet === 'cast' ? (frame as CastFrame).sheet : sheet;
-      const size = dimensions[source];
-      if (!size || frame.x < 0 || frame.y < 0 || frame.w <= 0 || frame.h <= 0
-        || frame.x + frame.w > size.width || frame.y + frame.h > size.height) errors.push(`Invalid ${sheet} frame: ${role}`);
+  function check(sheet: keyof typeof artwork, role: string, frame: Frame) {
+    const size = dimensions[sheet];
+    if (!size || ![frame.x, frame.y, frame.w, frame.h].every(Number.isFinite)
+      || frame.x < 0 || frame.y < 0 || frame.w <= 0 || frame.h <= 0
+      || frame.x + frame.w > size.width || frame.y + frame.h > size.height) {
+      errors.push(`Invalid ${sheet} frame: ${role}`);
     }
+  }
+  for (const [role, frame] of Object.entries(art.castFrames)) {
+    check(frame.sheet, role, frame);
+    if (!['cast', 'walk', 'actions'].includes(frame.sheet)
+      || ![frame.scale, frame.anchorX, frame.foot].every(Number.isFinite) || frame.scale <= 0) {
+      errors.push(`Invalid character registration: ${role}`);
+    }
+  }
+  for (const [sheet, frames] of [['props', art.propFrames], ['equipment', art.equipmentFrames], ['service', art.serviceFrames]] as const) {
+    for (const [role, frame] of Object.entries(frames)) check(sheet, role, frame);
+  }
+  for (const id of [...itemIds, 'satchel', 'casebook'] as const) {
+    if (!iconFrame(art, id).frame) errors.push(`Missing inventory drawing: ${id}`);
   }
   return errors;
 }

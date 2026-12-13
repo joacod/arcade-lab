@@ -1,9 +1,9 @@
 import { actions } from './actions.ts';
 import { createImageResource } from '../../engine/browser/images.ts';
 import { rooms, WORLD, floorBounds, serviceAssembly, type Point } from './layout.ts';
-import { getTarget, type TargetId, type ItemId } from './content.ts';
-import { has, roomTargets, wardReady, type Run } from './game.ts';
-import { arcadeArt, appearances, validateArtwork, walkClip, strideDistance, type AdventureArt, type CastRole, type PropRole } from './art.ts';
+import { getTarget, targetIds, type Fact, type TargetId, type ItemId } from './content.ts';
+import { has, visible, wardReady, type Run } from './game.ts';
+import { arcadeArt, appearances, iconFrame, validateArtwork, walkClip, strideDistance, type AdventureArt, type CastRole, type PropRole } from './art.ts';
 import { createSceneArt } from './scene-art.ts';
 export function transform(width: number, height: number) {
   const scale = Math.min(width / WORLD.width, height / WORLD.height);
@@ -13,8 +13,39 @@ export function worldPoint(x: number, y: number, width: number, height: number):
   const view = transform(width, height), point = { x: (x - view.x) / view.scale, y: (y - view.y) / view.scale };
   return point.x >= 0 && point.x <= WORLD.width && point.y >= 0 && point.y <= WORLD.height ? point : undefined;
 }
+// Static painted variants only. Discoveries and inventory state do not change the walls.
+const sceneryFacts: Record<Run['room'], Fact[]> = {
+  hall: [], library: [], gallery: ['disabled', 'released', 'confronted'],
+  kitchen: ['tubeOpen', 'disabled'], bell: ['mirror', 'finished'],
+};
+function sceneryVariant(run: Run) {
+  let variant = 0;
+  for (const fact of sceneryFacts[run.room]) variant = variant * 2 + Number(has(run, fact));
+  return variant;
+}
+
+function roomLayers(room: Run['room']) {
+  const support = rooms[room].table;
+  const mounted: TargetId[] = [];
+  const layers: { id: TargetId | 'table'; depth: number }[] = [];
+  if (support) layers.push({ id: 'table', depth: support.y + support.h });
+  for (const id of targetIds) {
+    const target = getTarget(id);
+    if (target.room !== room) continue;
+    const foot = target.draw.y + target.draw.h;
+    if (support && (id === 'journal' || id === 'musicBox' || id === 'brush')) {
+      layers.push({ id, depth: support.y + support.h });
+    } else if (target.kind === 'person' || target.kind === 'ghost' || id === 'photo'
+      || target.kind !== 'exit' && foot > floorBounds.y) {
+      layers.push({ id, depth: foot });
+    } else mounted.push(id);
+  }
+  layers.sort((a, b) => a.depth - b.depth);
+  return { room, mounted, layers };
+}
+
 export function createPresentation(surface: HTMLElement, art: AdventureArt = arcadeArt) {
-  const { artwork, castFrames, propFrames, equipmentFrames, serviceFrames, itemFrames } = art;
+  const { artwork, castFrames, propFrames, equipmentFrames, serviceFrames } = art;
   const deluxe = art.mode === 'deluxe';
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-label', `Blackthorn Castle · ${art.mode === 'deluxe' ? 'Deluxe' : 'Arcade'} · ${appearances[art.mode]} artwork`);
@@ -31,7 +62,8 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   edgeContext.fillStyle = edge; edgeContext.fillRect(0, 0, WORLD.width, WORLD.height);
   const resource = createImageResource(artwork, dimensions => validateArtwork(art, dimensions));
   const sceneArt = createSceneArt(art.mode, () => resource.images);
-  let disposed = false, sceneryKey = '';
+  let disposed = false, paintedVariant = -1;
+  let scene: ReturnType<typeof roomLayers> | undefined;
   surface.append(canvas);
   let last: {
     run: Run; room: Run['room']; revision: number; x: number; y: number; time: number;
@@ -99,15 +131,18 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
     shadow(c, x + w * .90, y + h - 1, w * .10, 4);
     sceneArt.draw(c, 'equipment', f, x, y, w, h);
   }
-  function itemIcon(id: ItemId | 'satchel' | 'casebook') {
-    const icon = document.createElement('canvas'), { sheet, frame: f } = id === 'satchel' || id === 'casebook'
-      ? { sheet: 'equipment', frame: equipmentFrames[id] } : itemFrames[id];
+  type Icon = ItemId | 'satchel' | 'casebook';
+  const icons = new Map<Icon, HTMLCanvasElement>();
+  function itemIcon(id: Icon) {
+    const existing = icons.get(id);
+    if (existing) return existing;
+    const icon = document.createElement('canvas'), { sheet, frame: f } = iconFrame(art, id);
     icon.width = icon.height = 112; icon.className = 'adventure-item-art'; icon.setAttribute('aria-hidden', 'true');
     const ctx = icon.getContext('2d');
-    if (ctx) {
-      const scale = 100 / Math.max(f.w, f.h);
-      ctx.drawImage(resource.images[sheet]!, f.x, f.y, f.w, f.h, (112 - f.w * scale) / 2, (112 - f.h * scale) / 2, f.w * scale, f.h * scale);
-    }
+    if (!ctx) throw new Error('Canvas 2D is unavailable for the inventory.');
+    const scale = 100 / Math.max(f.w, f.h);
+    ctx.drawImage(resource.images[sheet]!, f.x, f.y, f.w, f.h, (112 - f.w * scale) / 2, (112 - f.h * scale) / 2, f.w * scale, f.h * scale);
+    icons.set(id, icon);
     return icon;
   }
   function object(c: CanvasRenderingContext2D, run: Run, id: TargetId, time: number) {
@@ -180,6 +215,12 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       }
     }
   }
+  function paintLayer(run: Run, id: TargetId | 'table', time: number) {
+    if (id === 'table') {
+      const support = rooms[run.room].table!;
+      table(c, support.x, support.y, support.w, support.h);
+    } else if (visible(run, id)) object(c, run, id, time);
+  }
   function atmosphere(run: Run, time: number, reduced: boolean) {
     // Window light stays behind interaction labels and never shifts the world.
     c.save(); c.globalCompositeOperation = 'screen';
@@ -202,7 +243,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   return {
     canvas, prepare: resource.prepare, react, itemIcon,
     get role() { return last?.role; },
-    reset() { last = undefined; phase = 0; pose = 'idle'; poseUntil = 0; sceneryKey = ''; },
+    reset() { last = undefined; phase = 0; pose = 'idle'; poseUntil = 0; paintedVariant = -1; },
     draw(run: Run, size: { width: number; height: number; ratio: number }, reduced: boolean, animationTime: number, debug?: (c: CanvasRenderingContext2D, run: Run, role: CastRole) => void) {
       if (disposed || !resource.images.cast) return;
       // Cap both buffer axes independently of the display's DPR.
@@ -217,6 +258,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       if (last && sameRoom && distance === 0 && last.revision === run.revision && last.role === role
         && last.reduced === reduced && (reduced || last.time === animationTime)
         && last.width === size.width && last.height === size.height && last.ratio === size.ratio) return;
+      const resized = !last || last.width !== size.width || last.height !== size.height || last.ratio !== size.ratio;
       last = { run, room: run.room, revision: run.revision, x: run.actor.x, y: run.actor.y, time: animationTime,
         width: size.width, height: size.height, ratio: size.ratio, reduced, role };
       const width = Math.round(size.width * size.ratio), height = Math.round(size.height * size.ratio);
@@ -230,36 +272,30 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low';
       const time = reduced ? 0 : animationTime;
       sceneArt.enter(run.room);
-      const visible = roomTargets(run);
-      const animated = (id: TargetId) => ['person', 'ghost'].includes(getTarget(id).kind) || id === 'musicBox' || id === 'photo';
-      const support = rooms[run.room].table;
-      const tableDepth = support ? support.y + support.h : undefined;
-      const onTable = (id: TargetId) => ['journal', 'musicBox', 'brush'].includes(id);
-      const layered = (id: TargetId) => animated(id) || onTable(id) || getTarget(id).kind !== 'exit' && getTarget(id).draw.y + getTarget(id).draw.h > floorBounds.y;
-      // Walls and mounted objects stay cached. Floor objects and their tabletop
-      // contents share a depth pass with Wren, so nearer silhouettes occlude him.
-      const key = `${run.room}:${run.facts.join(',')}:${visible.join(',')}:${width}:${height}`;
-      if (key !== sceneryKey) {
+      if (scene?.room !== run.room) {
+        scene = roomLayers(run.room);
+        paintedVariant = -1;
+      }
+      const variant = sceneryVariant(run);
+      if (resized || variant !== paintedVariant) {
         scenery.width = width; scenery.height = height;
         backdrop.fillStyle = '#080f16'; backdrop.fillRect(0, 0, width, height);
         backdrop.setTransform(size.ratio * view.scale, 0, 0, size.ratio * view.scale, size.ratio * view.x, size.ratio * view.y);
         backdrop.imageSmoothingQuality = 'high';
         backdrop.drawImage(resource.images[run.room]!, 0, 0, WORLD.width, WORLD.height);
         // Mounted objects receive a soft silhouette shadow against the wall.
-        for (const id of visible) if (!layered(id)) {
+        for (const id of scene.mounted) {
           const density = size.ratio * view.scale;
           backdrop.save(); backdrop.shadowColor = '#080e1766'; backdrop.shadowBlur = 5 * density;
           backdrop.shadowOffsetX = 2 * density; backdrop.shadowOffsetY = 3 * density;
           object(backdrop, run, id, time); backdrop.restore();
         }
-        sceneryKey = key;
+        paintedVariant = variant;
       }
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(scenery, 0, 0); c.restore();
-      const layers: { depth: number; paint: () => void }[] = [];
-      if (support) layers.push({ depth: support.y + support.h, paint: () => table(c, support.x, support.y, support.w, support.h) });
-      for (const id of visible) if (layered(id)) layers.push({ depth: onTable(id) ? tableDepth! : getTarget(id).draw.y + getTarget(id).draw.h, paint: () => object(c, run, id, time) });
-      layers.sort((a, b) => a.depth - b.depth);
-      for (const layer of layers) if (layer.depth <= run.actor.y) layer.paint();
+      const { layers } = scene;
+      let layer = 0;
+      while (layer < layers.length && layers[layer]!.depth <= run.actor.y) paintLayer(run, layers[layer++]!.id, time);
       shadow(c, run.actor.x, run.actor.y, 31, 8, .65);
       shadow(c, run.actor.x, run.actor.y, 16, 3);
       const carrying = role !== 'brushLift' && role !== 'brushHigh';
@@ -274,7 +310,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
           c.beginPath(); c.ellipse(lanternX, lanternY, 8, 12, 0, 0, Math.PI * 2); c.stroke();
         }
       }
-      for (const layer of layers) if (layer.depth > run.actor.y) layer.paint();
+      while (layer < layers.length) paintLayer(run, layers[layer++]!.id, time);
       if (run.pending) {
         const p = run.pending.path.at(-1)!;
         c.strokeStyle = '#dcc49177'; c.lineWidth = 1;
@@ -293,8 +329,8 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
     dispose() {
       if (disposed) return; disposed = true;
       resource.dispose(); sceneArt.dispose(); canvas.remove();
-      for (const buffer of [canvas, scenery, vignette, ...lights.values()]) buffer.width = buffer.height = 0;
-      lights.clear();
+      for (const buffer of [canvas, scenery, vignette, ...lights.values(), ...icons.values()]) buffer.width = buffer.height = 0;
+      lights.clear(); icons.clear();
     },
   };
 }

@@ -1,6 +1,6 @@
 import type { ImageBundle } from '../../engine/browser/images.ts';
 import type { Appearance, Frame } from './art.ts';
-import type { RoomId } from './layout.ts';
+import { rooms, type RoomId } from './layout.ts';
 
 type Color = readonly [number, number, number];
 interface RoomLight { ambient: Color; exposure: number }
@@ -41,6 +41,7 @@ export function createSceneArt(mode: Appearance, images: () => ImageBundle) {
       const exposure = light.exposure + .054;
       const reflected = light.ambient.map(channel => Math.round(Math.min(255, 255 * exposure * (.82 + channel / 128 * .18))));
       for (const name of ['cast', 'walk', 'props', 'equipment', 'service', 'actions'] as const) {
+        if (name === 'equipment' && !rooms[next].table) continue;
         if ((name === 'service' || name === 'actions') && next !== 'kitchen') continue;
         const source = images()[name]!;
         const sheet = document.createElement('canvas');

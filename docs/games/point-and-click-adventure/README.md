@@ -12,7 +12,7 @@ Click a person to talk, an object to investigate or collect it, or a doorway to 
 
 Most actions happen when Wren arrives. Using the extended brush, testing the clock and disconnecting it take effect when the tool or hand makes contact. Click elsewhere, press X or open Inventory or Casebook to interrupt. Before contact this cancels the action. Afterwards Wren keeps the result and can move straight on. Inventory combinations and tools used on themselves work where he stands.
 
-The scene stays visible across the viewport. The illustrated satchel and book in the upper-right corner open **Inventory (I)** and **Casebook (B)**. Their labels remain visible for touch and keyboard users. Inventory and notes open as dismissible panels; dialogue and conversation choices share one place over the scene. How to play lives in the shared Settings screen. Close dismisses a panel; I / B also toggle their panels. Cancel (X) appears only while an inventory item is selected.
+The scene stays visible across the viewport. The illustrated satchel and book at the top of the screen open **Inventory (I)** and **Casebook (B)**. Their labels remain visible for touch and keyboard users. Inventory and notes open as dismissible panels; dialogue and conversation choices share one place over the scene. How to play lives in the shared Settings screen. Close dismisses a panel; I / B also toggle their panels. Cancel (X) appears only while an inventory item is selected.
 
 | Control | Action |
 | --- | --- |
@@ -79,6 +79,8 @@ All adventure-specific code lives in [`src/games/point-and-click-adventure/`](..
 
 To adapt the foundation, replace the typed room/cast/item/evidence definitions and authored scene text together with their story rules in `game.ts`. Update the validation dependencies and give a different adventure its own story identity and save namespace. Presentation roles, crops, anchors and validation live in `art.ts`, with drawing in `presentation.ts`; logical geometry lives in `layout.ts`. Deluxe's lazy artwork definition lives in `deluxe.ts`, with its local [brief and export contract](../../../src/games/point-and-click-adventure/art/DELUXE.md). Each room carves the solid footprints once with clearance for Wren. Movement, restored positions, doorway landings and debug views use the resulting cells. The renderer skips unchanged frames when paused, at victory or idle with reduced motion. It still responds to viewport, pose and system motion changes.
 
+The scene uses native buttons. Neighbors share the gap between their hit areas when touch padding would overlap. Hover and keyboard focus position a single preview inside the scene using the button’s accessible name. Journal search refreshes the results alone. A journal entry keeps its expansion state by object identity and creates its transcript when opened.
+
 The pure rules accept semantic commands and emit semantic audio cues. No rule depends on DOM focus, animation completion, sound completion or frame rate. The browser session owns scheduling and storage, while decorative time belongs to presentation. Selecting a tool, a journal view or evidence cards is UI state, not story progression.
 
 ### Authoring a response or action
@@ -89,7 +91,7 @@ For physical actions, register the stance against the contact cel in each theme.
 
 ## Review a scene
 
-Run `pnpm review:guest` to list fixture URLs, targets, owners and artwork sizes. The [review command](../../../scripts/review-guest.mjs) can start a temporary Vite server and Chromium, issue one semantic action, print the state as JSON and optionally capture a frame. It uses the same [development fixtures](../../../src/games/point-and-click-adventure/review.ts) as interactive review.
+Run `pnpm review:guest` to list fixture URLs, targets, owners, artwork sizes and anchors for inspection. Check [artwork exports](../../../src/games/point-and-click-adventure/art/README.md#check-exports-without-writing) after changing source sheets. The [review command](../../../scripts/review-guest.mjs) can start a temporary Vite server and Chromium, issue one semantic action, print the state as JSON and optionally capture a frame. It uses the same [development fixtures](../../../src/games/point-and-click-adventure/review.ts) as interactive review.
 
 ```sh
 pnpm review:guest gallery --target portrait
@@ -144,7 +146,7 @@ See the [Deluxe brief and asset contract](../../../src/games/point-and-click-adv
 The title and pause menus expose both themes. Switching retains the case,
 inventory, conversation and approach state; the selection survives a restart
 within the mounted session. The active theme remains available while a candidate
-loads and trial-draws. Play, continuation and Resume cancel a pending replacement.
+loads, trial-draws and replaces the visible icons. Play, continuation and Resume cancel a pending replacement.
 Required initial artwork gates Play and saved-case continuation, with retry and
 collection navigation available on failure. A failed optional selection retains
 the working artwork. A Deluxe draw failure pauses the case and prepares fresh

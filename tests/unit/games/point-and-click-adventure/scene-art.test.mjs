@@ -6,11 +6,11 @@ import { createSceneArt } from '../../../../src/games/point-and-click-adventure/
 // The palette and perceived quality are deliberately left to visual inspection.
 test('room artwork prepares native sheets once and draws changing cels without allocations or pixel reads', () => {
   const originalDocument = globalThis.document;
-  const buffers = [], drawn = [];
+  const buffers = [], drawn = [], graded = new Set();
   globalThis.document = {
     createElement() {
       const canvas = { width: 0, height: 0, getContext: () => ({
-        drawImage() {}, fillRect() {},
+        drawImage(image) { graded.add(image); }, fillRect() {},
         getImageData() { assert.fail('Lighting must not read back image pixels'); },
       }) };
       buffers.push(canvas); return canvas;
@@ -25,7 +25,7 @@ test('room artwork prepares native sheets once and draws changing cels without a
   try {
     art.enter('hall');
     const prepared = [...buffers];
-    assert.ok(prepared.length > 0);
+    assert.deepEqual(graded, new Set([images.cast, images.walk, images.props]));
     assert.ok(prepared.every(buffer => buffer.width === 64 && buffer.height === 32));
     draw(); draw(3, 12); draw(6, 24);
     assert.deepEqual(buffers, prepared);
@@ -34,7 +34,9 @@ test('room artwork prepares native sheets once and draws changing cels without a
     assert.equal(drawn.at(-1), images.props);
     art.enter('hall'); draw();
     assert.deepEqual(buffers, prepared);
+    graded.clear();
     art.enter('kitchen');
+    assert.deepEqual(graded, new Set(Object.values(images)));
     art.draw(context, 'actions', { x: 0, y: 0, w: 3, h: 1 }, 0, 0, 3, 1);
     assert.ok(drawn.at(-1)?.width);
     assert.ok(prepared.every(buffer => buffer.width === 0 && buffer.height === 0));

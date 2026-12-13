@@ -33,7 +33,8 @@ edges, preserving the existing native controls and reading layout.
 
 The shared game-owned Canvas compositor consumes separate typed artwork
 definitions. Deluxe imports and image requests stay behind selection. Candidate
-artwork must decode, validate and draw against the retained run before activation.
+images must load and pass frame validation. Trial-draw the retained run and
+refresh the mounted icons before releasing the previous presentation.
 Failed or cancelled candidates release their images and canvases. A Deluxe draw
 failure pauses the case and prepares fresh Arcade artwork; Arcade failures expose
 Retry artwork. Follow the shared [replacement contract](../../../../docs/architecture.md#replacement-and-recovery).
@@ -44,8 +45,9 @@ WebP plates and alpha-bounded frame definitions. These assets have no third-part
 pack dependencies or required credits.
 
 Run `node src/games/point-and-click-adventure/art/deluxe/pack.mjs` from the
-repository root to export the sources. Whole drawings are bounded by their alpha;
-the script records explicit pelvis columns and foot baselines without realigning
+repository root to export the sources. For read-only verification see
+[checking exports](README.md#check-exports-without-writing). Whole drawings are bounded by their alpha.
+The script records explicit pelvis columns and foot baselines without realigning
 every passing pose to its lowest pixel. Registration and room seams belong in
 that script, role mappings in `../deluxe.ts`, and gameplay geometry in `../layout.ts`.
 

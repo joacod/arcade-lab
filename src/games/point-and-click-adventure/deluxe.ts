@@ -23,16 +23,4 @@ export const deluxeArt: AdventureArt = {
     equipment: new URL('./art/deluxe/equipment.webp', import.meta.url).href,
     service: new URL('./art/deluxe/service.webp', import.meta.url).href,
   },
-  itemFrames: {
-    lens: { sheet: 'equipment', frame: equipmentFrames.lens },
-    chalk: { sheet: 'equipment', frame: equipmentFrames.chalk },
-    longBrush: { sheet: 'equipment', frame: equipmentFrames.longBrush },
-    cabinetKey: { sheet: 'equipment', frame: equipmentFrames.cabinetKey },
-    windingKey: { sheet: 'equipment', frame: equipmentFrames.windingKey },
-    brush: { sheet: 'equipment', frame: equipmentFrames.brush },
-    poker: { sheet: 'props', frame: propFrames.poker },
-    lantern: { sheet: 'props', frame: propFrames.lantern },
-    bellows: { sheet: 'props', frame: propFrames.bellows },
-    fork: { sheet: 'props', frame: propFrames.fork },
-  },
 };

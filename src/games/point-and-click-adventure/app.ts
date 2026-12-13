@@ -1,7 +1,7 @@
 import type { FullscreenControl } from '../../engine/browser/fullscreen.ts';
 import type { GameSession } from '../../engine/session.ts';
 import { createHost } from '../../engine/browser/host.ts';
-import { createPreparationScope, createReadiness } from '../../engine/browser/preparation.ts';
+import { createPreparationScope, createReadiness, trialReplacement } from '../../engine/browser/preparation.ts';
 import { bindPageLifetime, bindSessionFocus, playableWhile } from '../../engine/browser/session.ts';
 import { createClock, FIXED_STEP } from '../../engine/clock.ts';
 import { disposeAll } from '../../engine/disposal.ts';
@@ -101,15 +101,29 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
         candidate = createPresentation(document.createElement('div'), art);
         const display = candidate, cancel = () => display.dispose();
         request.signal.addEventListener('abort', cancel, { once: true });
-        await candidate.prepare();
-        if (!request.current()) return false;
-        candidate.draw(run, host, motion.matches, presentationTime, debug);
-        const previous = presentation;
-        host.surface.append(candidate.canvas); presentation = candidate; candidate = undefined;
-        request.signal.removeEventListener('abort', cancel);
-        appearance = value; host.root.dataset.theme = value; themes.setValue(value); artworkStatus('');
-        if (screen === 'title') menu.description.textContent = `Point & click adventure · ${appearances[value]}`;
-        ui.artworkChanged(); ui.update(run, true); previous?.dispose();
+        try {
+          await candidate.prepare();
+          if (!request.current()) return false;
+          display.draw(run, host, motion.matches, presentationTime, debug);
+          const previous = presentation;
+          trialReplacement({
+            rollback() {
+              presentation = previous;
+              display.canvas.remove();
+              if (previous) ui.artworkChanged();
+            },
+          }, () => {
+            // Inventory icons are owned by the renderer too. Keep the previous
+            // canvases alive until the mounted controls have accepted the trial.
+            presentation = display;
+            host.surface.append(display.canvas);
+            ui.artworkChanged();
+          });
+          candidate = undefined;
+          appearance = value; host.root.dataset.theme = value; themes.setValue(value); artworkStatus('');
+          if (screen === 'title') menu.description.textContent = `Point & click adventure · ${appearances[value]}`;
+          previous?.dispose();
+        } finally { request.signal.removeEventListener('abort', cancel); }
         return true;
       } catch {
         if (request.current()) {
@@ -174,8 +188,9 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
     }
     function send(command: Command) {
       if (disposed || !readiness.ready || screen !== 'playing') return;
+      // The frame refreshes once after input. Panels can finish their local
+      // selection/result changes before refreshing the same revision.
       dispatch(run, command);
-      ui.update(run);
     }
     function frame(steps: number) {
       for (; steps > 0; steps--) { stepRun(run, FIXED_STEP); presentationTime += FIXED_STEP; }

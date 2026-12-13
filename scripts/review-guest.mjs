@@ -5,7 +5,7 @@ import { gamePath } from '../src/app/routes.ts';
 import { fixture, fixtureNames } from '../src/games/point-and-click-adventure/review.ts';
 import { interaction } from '../src/games/point-and-click-adventure/interaction.ts';
 import { owns, roomTargets } from '../src/games/point-and-click-adventure/game.ts';
-import { arcadeArt } from '../src/games/point-and-click-adventure/art.ts';
+import { arcadeArt, validateArtwork } from '../src/games/point-and-click-adventure/art.ts';
 import { deluxeArt } from '../src/games/point-and-click-adventure/deluxe.ts';
 
 const game = gameInfo.find(entry => entry.id === 'guest');
@@ -16,7 +16,16 @@ const { positionals: [name], values: { target, item, capture, geometry, deluxe, 
 const route = id => `${gamePath(game)}?adventureReview=${id}${geometry ? '&adventureDebug=pivots' : ''}`;
 if (!name) {
   const bytes = art => Object.values(art.artwork).reduce((sum, url) => sum + statSync(new URL(url)).size, 0);
+  const registration = art => {
+    const sizes = Object.fromEntries(Object.entries(art.dimensions).map(([id, [width, height]]) => [id, { width, height }]));
+    const errors = validateArtwork(art, sizes);
+    if (errors.length) throw new Error(`${art.mode}: ${errors.join(', ')}`);
+    // Small baseline overhangs retain the authored walk bob after alpha trimming.
+    return Object.entries(art.castFrames).filter(([, f]) =>
+      f.anchorX < 0 || f.anchorX > f.w || f.foot < 0 || f.foot > f.h + 2).map(([role]) => role);
+  };
   console.log(JSON.stringify({
+    inspectAnchors: { arcade: registration(arcadeArt), deluxe: registration(deluxeArt) },
     game: game.title, guide: `docs/games/${game.source}/README.md`,
     tests: `tests/unit/games/${game.source}/*.test.mjs`,
     exporters: ['pack.mjs', 'deluxe/pack.mjs', 'pack-actions.mjs'].map(file => `src/games/${game.source}/art/${file}`),
