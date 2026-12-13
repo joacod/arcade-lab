@@ -1,5 +1,10 @@
+import { disconnectAt } from './layout.ts';
 import { getTarget, items, type ItemId, type TargetDefinition, type TargetId } from './content.ts';
 import type { Run, TargetCommand } from './game.ts';
+
+export function approach(run: Run, id: TargetId) {
+  return id === 'clock' && run.facts.includes('mechanism') ? disconnectAt : getTarget(id).at;
+}
 
 type TargetState = Pick<TargetDefinition, 'name' | 'verb' | 'action' | 'description'>;
 

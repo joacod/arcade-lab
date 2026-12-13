@@ -91,3 +91,7 @@ Render complete wall-mounted assemblies with dimensional aged copper, subtly eng
 Use case: precise-object-edit. Edit the existing Deluxe 1536 × 1024 three-column service assembly sheet. In each equal 512 × 1024 cell replace only the upright open-ended copper pipe above the hatch with a short 90-degree elbow turning back into the wall and disappearing into the dark central bore of a round bolted wall flange. Make the closed wall termination clear, with transparent margin above it and no upward pipe end or ceiling connection.
 
 Preserve all other silhouettes, pixels and placement: ornate engraved hatches, open doors, bellows, reeds, shaft, clock gears and red-lever states. Preserve exact cell scale and registration, aged bronze, copper, leather, warm key and cool rim lighting. True alpha around physical silhouettes and gaps. No background haze, glow, text, floor or new components.
+
+## Kitchen contact poses
+
+Use Wren from the Deluxe cast sheet. Preserve the miniature’s sculptural wool, teal coat, worn leather and soft cinematic light. Draw three separate full-body right-facing poses on transparent ground, boots planted. Raise the dark chimney brush, extend it overhead with both hands, then grip an unseen lever at chest height with the lantern held low. Keep all scenery and machinery outside the sheet.

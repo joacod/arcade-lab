@@ -11,6 +11,7 @@ export const artwork = {
   library: new URL('./art/library.webp', import.meta.url).href,
   kitchen: new URL('./art/kitchen.webp', import.meta.url).href,
   bell: new URL('./art/bell.webp', import.meta.url).href,
+  actions: new URL('./art/actions.webp', import.meta.url).href,
   cast: new URL('./art/cast.webp', import.meta.url).href,
   walk: new URL('./art/walk.webp', import.meta.url).href,
   props: new URL('./art/props.webp', import.meta.url).href,
@@ -33,6 +34,9 @@ export const itemFrames: Record<ItemId, ItemFrame> = {
 // Whole cels, with independently inspected hip/boot registration. The reach
 // drawing is shorter because Wren bends; it keeps the standing drawing's scale.
 export const castFrames = {
+  brushLift: { sheet: 'actions', scale: .90, x: 0, y: 0, w: 210, h: 627, anchorX: 68, foot: 597 },
+  brushHigh: { sheet: 'actions', scale: .90, x: 210, y: 0, w: 280, h: 627, anchorX: 92, foot: 597 },
+  lever: { sheet: 'actions', scale: .90, x: 490, y: 0, w: 250, h: 627, anchorX: 77, foot: 597 },
   walkA: { sheet: 'walk', scale: 2 / 3, x: 0, y: 0, w: 384, h: 512, anchorX: 198, foot: 474 },
   walkB: { sheet: 'walk', scale: 2 / 3, x: 384, y: 0, w: 384, h: 512, anchorX: 198, foot: 474 },
   walkC: { sheet: 'walk', scale: 2 / 3, x: 768, y: 0, w: 384, h: 512, anchorX: 198, foot: 474 },
@@ -61,7 +65,7 @@ export const serviceFrames = {
   open: { x: 512, y: 0, w: 512, h: 1024 },
   stopped: { x: 1024, y: 0, w: 512, h: 1024 },
 } as const;
-export interface CastFrame extends Frame { sheet: 'cast' | 'walk'; scale: number; anchorX: number; foot: number }
+export interface CastFrame extends Frame { sheet: 'cast' | 'walk' | 'actions'; scale: number; anchorX: number; foot: number }
 export type Appearance = 'arcade' | 'deluxe';
 export const appearances = { arcade: 'Blackthorn by Candlelight', deluxe: 'Blackthorn Nocturne' } as const;
 export interface AdventureArt {
@@ -78,14 +82,14 @@ export const arcadeArt: AdventureArt = {
   mode: 'arcade', artwork, castFrames, propFrames, equipmentFrames, serviceFrames, itemFrames,
   dimensions: {
     hall: [960, 540], gallery: [960, 540], library: [960, 540], kitchen: [960, 540], bell: [960, 540],
-    cast: [1536, 1024], walk: [1536, 1024], props: [1254, 1254], equipment: [1254, 1254], service: [1536, 1024],
+    actions: [740, 627], cast: [1536, 1024], walk: [1536, 1024], props: [1254, 1254], equipment: [1254, 1254], service: [1536, 1024],
   },
 };
 export function validateArtwork(art: AdventureArt, dimensions: ImageDimensions): string[] {
   const errors = validateImageDimensions(dimensions, art.dimensions);
   for (const [sheet, frames] of [['cast', art.castFrames], ['props', art.propFrames], ['equipment', art.equipmentFrames], ['service', art.serviceFrames]] as const) {
     for (const [role, frame] of Object.entries(frames)) {
-      const source = 'sheet' in frame && (frame.sheet === 'cast' || frame.sheet === 'walk') ? frame.sheet : sheet;
+      const source = sheet === 'cast' ? (frame as CastFrame).sheet : sheet;
       const size = dimensions[source];
       if (!size || frame.x < 0 || frame.y < 0 || frame.w <= 0 || frame.h <= 0
         || frame.x + frame.w > size.width || frame.y + frame.h > size.height) errors.push(`Invalid ${sheet} frame: ${role}`);

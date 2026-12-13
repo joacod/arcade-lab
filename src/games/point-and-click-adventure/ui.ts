@@ -1,4 +1,5 @@
-import { rooms, items, itemIds, invitation, getTarget, evidence, deductions, type TargetId, type ItemId, type EvidenceId, type DeductionId } from './content.ts';
+import { rooms, WORLD } from './layout.ts';
+import { items, itemIds, invitation, getTarget, evidence, deductions, type TargetId, type ItemId, type EvidenceId, type DeductionId } from './content.ts';
 import { has, owns, roomTargets, topics, type Run, type Command } from './game.ts';
 import { matchesEntry } from './journal.ts';
 import { interaction } from './interaction.ts';
@@ -84,7 +85,7 @@ export function createUI(root: HTMLElement, surface: HTMLElement, signal: AbortS
   function focus(element: HTMLElement | null | undefined) { element?.focus({ preventScroll: true }); }
   function open(next: View) {
     if (run.dialogue || run.conversation) return;
-    if (run.pending) send({ kind: 'cancel' });
+    if (run.pending || run.action) send({ kind: 'cancel' });
     const opening = !view;
     if (opening) opener = document.activeElement instanceof HTMLElement ? document.activeElement : surface;
     if (next !== 'inventory') { inventoryItem = undefined; combining = false; }
@@ -137,16 +138,16 @@ export function createUI(root: HTMLElement, surface: HTMLElement, signal: AbortS
     controls.casebook.setAttribute('aria-expanded', String(view === 'casebook' || view === 'journal'));
     // Larger targets are painted first. A higher z-index keeps a smaller neighbor
     // selectable; hover must not lift the larger target back over it.
-    const targets = roomTargets(run).sort((a, b) => getTarget(b).w * getTarget(b).h - getTarget(a).w * getTarget(a).h);
+    const targets = roomTargets(run).sort((a, b) => getTarget(b).hit.w * getTarget(b).hit.h - getTarget(a).hit.w * getTarget(a).hit.h);
     for (const [id, b] of targetButtons) if (!targets.includes(id)) { b.remove(); targetButtons.delete(id); }
     for (const [index, id] of targets.entries()) {
-      const t = getTarget(id), action = interaction(run, id, item);
+      const t = getTarget(id).hit, action = interaction(run, id, item);
       let b = targetButtons.get(id);
       if (!b) {
         b = button('', `target-${id}`, () => activateTarget(id)); b.className = 'adventure-hotspot'; b.dataset.edge = t.x < 160 ? 'left' : t.x + t.w > 800 ? 'right' : '';
         b.append(node('span'));
-        b.style.left = `${(t.x + t.w / 2) / 960 * 100}%`; b.style.top = `${(t.y + t.h / 2) / 540 * 100}%`;
-        b.style.width = `${t.w / 960 * 100}%`; b.style.height = `${t.h / 540 * 100}%`;
+        b.style.left = `${(t.x + t.w / 2) / WORLD.width * 100}%`; b.style.top = `${(t.y + t.h / 2) / WORLD.height * 100}%`;
+        b.style.width = `${t.w / WORLD.width * 100}%`; b.style.height = `${t.h / WORLD.height * 100}%`;
         targetButtons.set(id, b); hotspots.append(b);
       }
       setAttribute(b, 'aria-label', action.label); setText(b.firstElementChild!, action.label);
@@ -267,7 +268,7 @@ export function createUI(root: HTMLElement, surface: HTMLElement, signal: AbortS
   }
   const observer = new ResizeObserver(entries => {
     const box = entries[0]!.contentRect, view = transform(box.width, box.height);
-    hotspots.style.left = `${view.x}px`; hotspots.style.top = `${view.y}px`; hotspots.style.width = `${960 * view.scale}px`; hotspots.style.height = `${540 * view.scale}px`;
+    hotspots.style.left = `${view.x}px`; hotspots.style.top = `${view.y}px`; hotspots.style.width = `${WORLD.width * view.scale}px`; hotspots.style.height = `${WORLD.height * view.scale}px`;
   }); observer.observe(scene);
   const shortcuts = createKeyMap(bindings);
   root.addEventListener('keydown', event => {

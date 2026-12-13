@@ -10,8 +10,8 @@ import { deluxeArt } from '../src/games/point-and-click-adventure/deluxe.ts';
 
 const game = gameInfo.find(entry => entry.id === 'guest');
 const string = { type: 'string' }, flag = { type: 'boolean' };
-const { positionals: [name], values: { target, item, capture, geometry, deluxe, steps } } = parseArgs({
-  allowPositionals: true, options: { target: string, item: string, capture: string, steps: string, geometry: flag, deluxe: flag },
+const { positionals: [name], values: { target, item, capture, geometry, deluxe, steps, until } } = parseArgs({
+  allowPositionals: true, options: { target: string, item: string, capture: string, steps: string, until: string, geometry: flag, deluxe: flag },
 });
 const route = id => `${gamePath(game)}?adventureReview=${id}${geometry ? '&adventureDebug=pivots' : ''}`;
 if (!name) {
@@ -19,11 +19,12 @@ if (!name) {
   console.log(JSON.stringify({
     game: game.title, guide: `docs/games/${game.source}/README.md`,
     tests: `tests/unit/games/${game.source}/*.test.mjs`,
-    exporters: ['pack.mjs', 'deluxe/pack.mjs'].map(file => `src/games/${game.source}/art/${file}`),
+    exporters: ['pack.mjs', 'deluxe/pack.mjs', 'pack-actions.mjs'].map(file => `src/games/${game.source}/art/${file}`),
     bytes: { arcade: bytes(arcadeArt), deluxe: bytes(deluxeArt) },
     fixtures: fixtureNames.map(id => ({ id, route: route(id), targets: roomTargets(fixture(id)) })),
   }, null, 2));
 } else {
+  if (steps !== undefined && until) throw new Error('Choose --steps or --until.');
   const run = fixture(name);
   if (target && !roomTargets(run).includes(target)) throw new Error('Choose a visible fixture target.');
   if (item && (!target || !owns(run, item))) throw new Error('Item use requires an owned item and a target.');
@@ -43,13 +44,13 @@ if (!name) {
       await page.locator('.adventure-game[data-theme="deluxe"]').waitFor();
     }
     await page.getByRole('button', { name: 'Review fixture' }).click();
-    const result = await page.evaluate(({ command, steps }) => {
+    const result = await page.evaluate(({ command, steps, until }) => {
       const review = window.__guestReview;
       review.reset();
       if (command) review.dispatch(command);
       if (steps !== undefined) return { state: review.step(Number(steps)) };
-      return review.stepUntil('arrival');
-    }, { command, steps });
+      return review.stepUntil(until ?? 'arrival');
+    }, { command, steps, until });
     console.log(JSON.stringify(result, null, 2));
     if (result.reached === false) process.exitCode = 1;
     if (capture) await page.screenshot({ path: capture });

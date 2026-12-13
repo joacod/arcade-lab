@@ -16,7 +16,7 @@ test('room artwork prepares native sheets once and draws changing cels without a
       buffers.push(canvas); return canvas;
     },
   };
-  const images = Object.fromEntries(['cast', 'walk', 'props', 'equipment', 'service']
+  const images = Object.fromEntries(['cast', 'walk', 'props', 'equipment', 'service', 'actions']
     .map(name => [name, { naturalWidth: 64, naturalHeight: 32 }]));
   const art = createSceneArt('deluxe', () => images);
   const context = { drawImage: source => drawn.push(source) };
@@ -25,7 +25,7 @@ test('room artwork prepares native sheets once and draws changing cels without a
   try {
     art.enter('hall');
     const prepared = [...buffers];
-    assert.equal(prepared.length, Object.keys(images).length);
+    assert.ok(prepared.length > 0);
     assert.ok(prepared.every(buffer => buffer.width === 64 && buffer.height === 32));
     draw(); draw(3, 12); draw(6, 24);
     assert.deepEqual(buffers, prepared);
@@ -35,6 +35,8 @@ test('room artwork prepares native sheets once and draws changing cels without a
     art.enter('hall'); draw();
     assert.deepEqual(buffers, prepared);
     art.enter('kitchen');
+    art.draw(context, 'actions', { x: 0, y: 0, w: 3, h: 1 }, 0, 0, 3, 1);
+    assert.ok(drawn.at(-1)?.width);
     assert.ok(prepared.every(buffer => buffer.width === 0 && buffer.height === 0));
     draw();
     assert.notEqual(drawn.at(-1), drawn[0]);

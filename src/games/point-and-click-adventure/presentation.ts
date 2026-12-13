@@ -1,9 +1,10 @@
+import { actions } from './actions.ts';
 import { createImageResource } from '../../engine/browser/images.ts';
-import { getTarget, type Point, type TargetId, type ItemId } from './content.ts';
-import { has, roomTargets, wardReady, type Run, type Command, type TargetCommand } from './game.ts';
+import { rooms, WORLD, floorBounds, serviceAssembly, type Point } from './layout.ts';
+import { getTarget, type TargetId, type ItemId } from './content.ts';
+import { has, roomTargets, wardReady, type Run } from './game.ts';
 import { arcadeArt, appearances, validateArtwork, walkClip, strideDistance, type AdventureArt, type CastRole, type PropRole } from './art.ts';
 import { createSceneArt } from './scene-art.ts';
-export const WORLD = { width: 960, height: 540 };
 export function transform(width: number, height: number) {
   const scale = Math.min(width / WORLD.width, height / WORLD.height);
   return { scale, x: (width - WORLD.width * scale) / 2, y: (height - WORLD.height * scale) / 2 };
@@ -25,7 +26,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   const lights = new Map<string, HTMLCanvasElement>();
   const vignette = document.createElement('canvas'); vignette.width = WORLD.width; vignette.height = WORLD.height;
   const edgeContext = vignette.getContext('2d')!;
-  const edge = edgeContext.createRadialGradient(480, 280, 230, 480, 280, 610);
+  const edge = edgeContext.createRadialGradient(WORLD.width / 2, 280, 230, WORLD.width / 2, 280, 610);
   edge.addColorStop(0, '#00000000'); edge.addColorStop(1, '#02091077');
   edgeContext.fillStyle = edge; edgeContext.fillRect(0, 0, WORLD.width, WORLD.height);
   const resource = createImageResource(artwork, dimensions => validateArtwork(art, dimensions));
@@ -36,15 +37,20 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
     run: Run; room: Run['room']; revision: number; x: number; y: number; time: number;
     width: number; height: number; ratio: number; reduced: boolean; role: CastRole;
   } | undefined;
-  let phase = 0, approach: TargetCommand | undefined, pose: CastRole = 'idle', poseUntil = 0;
-  function react(command: Command, time: number) {
-    if (command.kind === 'target' || command.kind === 'tool') {
-      if (command.kind === 'target' && command.verb !== 'use'
-        && (command.verb === 'inspect' || ['person', 'exit'].includes(getTarget(command.target).kind)
-          || ['oswald', 'brindle', 'guest', 'whisper'].includes(command.target))) return;
-      pose = 'item' in command && ['lantern', 'bellows', 'fork'].includes(command.item) ? 'lantern' : 'reach';
-      poseUntil = time + (pose === 'lantern' ? .42 : .28);
+  let phase = 0, pose: CastRole = 'idle', poseUntil = 0;
+  function react(gesture: NonNullable<Run['gesture']>, time: number) {
+    pose = gesture;
+    poseUntil = time + (gesture === 'lantern' ? .42 : .28);
+  }
+  function actorRole(run: Run, time: number): CastRole {
+    if (run.action) {
+      const { kind, committed, elapsed } = run.action;
+      const contact = committed && elapsed < actions[kind].duration - .13;
+      if (kind === 'sweep') return contact ? 'brushHigh' : 'brushLift';
+      return contact ? 'lever' : 'idle';
     }
+    if (run.pending) return walkClip[Math.floor(phase * walkClip.length) % walkClip.length]!;
+    return time < poseUntil ? pose : 'idle';
   }
   function glow(x: number, y: number, radius: number, color: string, strength = 1) {
     let stamp = lights.get(color);
@@ -105,7 +111,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
     return icon;
   }
   function object(c: CanvasRenderingContext2D, run: Run, id: TargetId, time: number) {
-    const t = getTarget(id), { x, y, w, h } = t;
+    const t = getTarget(id), { x, y, w, h } = t.draw;
     if (t.kind === 'exit') {
       const f = propFrames.door;
       // Narrow, tall architectural registration, with its threshold on the
@@ -119,7 +125,9 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       const ghost = t.kind === 'ghost', bob = ghost ? Math.sin(time * 1.4 + x) * 2 : 0;
       shadow(c, x + w / 2, y + h, w * .44, ghost ? 10 : 6, ghost ? .35 : .85);
       if (ghost) glow(x + w / 2, y + h * .5, 90, '#65bfa51a');
-      character(id as CastRole, x + w / 2, y + h + bob, h / 317, 1, ghost ? .88 : 1); return;
+      const nativeFacing = id === 'evelyn' || id === 'brindle' && deluxe ? -1 : 1;
+      const facing = run.conversation === id ? nativeFacing * Math.sign(run.actor.x - t.faceX) || 1 : 1;
+      character(id as CastRole, x + w / 2, y + h + bob, h / 317, facing, ghost ? .88 : 1); return;
     }
     let role: PropRole | undefined;
     switch (id) {
@@ -142,7 +150,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
         const f = serviceFrames[has(run, 'disabled') ? 'stopped' : has(run, 'tubeOpen') ? 'open' : 'closed'];
         // The upper elbow terminates inside the wall. Keep this fitting clear
         // of decorative pipework and leave masonry visible beneath the clock.
-        sceneArt.draw(c, 'service', f, 510, 40, 150, 300);
+        sceneArt.draw(c, 'service', f, serviceAssembly.x, serviceAssembly.y, serviceAssembly.w, serviceAssembly.h);
         return;
       }
       case 'clock': return; // Drawn with the connected service assembly above.
@@ -176,7 +184,7 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
     // Window light stays behind interaction labels and never shifts the world.
     c.save(); c.globalCompositeOperation = 'screen';
     c.fillStyle = '#b5d7ef08';
-    const origin = run.room === 'bell' ? 480 : run.room === 'hall' ? 360 : 140;
+    const origin = run.room === 'bell' ? WORLD.width / 2 : run.room === 'hall' ? 360 : 140;
     if (run.room === 'hall' || run.room === 'bell') {
       c.beginPath(); c.moveTo(origin, 25); c.lineTo(origin + 55, 25);
       c.lineTo(origin + 320, 530); c.lineTo(origin + 130, 530); c.closePath(); c.fill();
@@ -194,21 +202,17 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
   return {
     canvas, prepare: resource.prepare, react, itemIcon,
     get role() { return last?.role; },
-    reset() { last = undefined; phase = 0; approach = undefined; pose = 'idle'; poseUntil = 0; sceneryKey = ''; },
+    reset() { last = undefined; phase = 0; pose = 'idle'; poseUntil = 0; sceneryKey = ''; },
     draw(run: Run, size: { width: number; height: number; ratio: number }, reduced: boolean, animationTime: number, debug?: (c: CanvasRenderingContext2D, run: Run, role: CastRole) => void) {
       if (disposed || !resource.images.cast) return;
       // Cap both buffer axes independently of the display's DPR.
       size = { ...size, ratio: Math.min(size.ratio, 2560 / size.width, 1440 / size.height) };
       const sameRoom = last?.run === run && last.room === run.room;
       const distance = sameRoom ? Math.hypot(run.actor.x - last!.x, run.actor.y - last!.y) : 0;
-      if (!sameRoom) { phase = 0; approach = undefined; poseUntil = 0; }
+      if (!sameRoom) phase = 0;
+      if (run.pending || run.action || run.conversation) poseUntil = 0;
       if (distance > 0) phase += distance / strideDistance;
-      if (approach && !run.pending && sameRoom && animationTime > last!.time) {
-        const at = getTarget(approach.target).at;
-        if (Math.hypot(run.actor.x - at.x, run.actor.y - at.y) < 3) react(approach, animationTime);
-      }
-      approach = run.pending?.command;
-      const role = run.pending?.path.length ? walkClip[Math.floor(phase * walkClip.length) % walkClip.length]! : animationTime < poseUntil ? pose : 'idle';
+      const role = actorRole(run, animationTime);
       // A frozen clock or a settled reduced-motion pose leaves the previous pixels valid.
       if (last && sameRoom && distance === 0 && last.revision === run.revision && last.role === role
         && last.reduced === reduced && (reduced || last.time === animationTime)
@@ -228,9 +232,10 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       sceneArt.enter(run.room);
       const visible = roomTargets(run);
       const animated = (id: TargetId) => ['person', 'ghost'].includes(getTarget(id).kind) || id === 'musicBox' || id === 'photo';
-      const tableDepth = run.room === 'library' ? 430 : run.room === 'kitchen' ? 402 : undefined;
+      const support = rooms[run.room].table;
+      const tableDepth = support ? support.y + support.h : undefined;
       const onTable = (id: TargetId) => ['journal', 'musicBox', 'brush'].includes(id);
-      const layered = (id: TargetId) => animated(id) || onTable(id) || getTarget(id).kind !== 'exit' && getTarget(id).y + getTarget(id).h > 365;
+      const layered = (id: TargetId) => animated(id) || onTable(id) || getTarget(id).kind !== 'exit' && getTarget(id).draw.y + getTarget(id).draw.h > floorBounds.y;
       // Walls and mounted objects stay cached. Floor objects and their tabletop
       // contents share a depth pass with Wren, so nearer silhouettes occlude him.
       const key = `${run.room}:${run.facts.join(',')}:${visible.join(',')}:${width}:${height}`;
@@ -251,17 +256,18 @@ export function createPresentation(surface: HTMLElement, art: AdventureArt = arc
       }
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(scenery, 0, 0); c.restore();
       const layers: { depth: number; paint: () => void }[] = [];
-      if (tableDepth !== undefined) layers.push({ depth: tableDepth, paint: () => run.room === 'library' ? table(c, 230, 375, 325, 80) : table(c, 230, 368, 115, 48) });
-      for (const id of visible) if (layered(id)) layers.push({ depth: onTable(id) ? tableDepth! : getTarget(id).y + getTarget(id).h, paint: () => object(c, run, id, time) });
+      if (support) layers.push({ depth: support.y + support.h, paint: () => table(c, support.x, support.y, support.w, support.h) });
+      for (const id of visible) if (layered(id)) layers.push({ depth: onTable(id) ? tableDepth! : getTarget(id).draw.y + getTarget(id).draw.h, paint: () => object(c, run, id, time) });
       layers.sort((a, b) => a.depth - b.depth);
       for (const layer of layers) if (layer.depth <= run.actor.y) layer.paint();
       shadow(c, run.actor.x, run.actor.y, 31, 8, .65);
       shadow(c, run.actor.x, run.actor.y, 16, 3);
-      const lanternX = run.actor.x + run.facing * (role === 'lantern' ? 34 : 27);
+      const carrying = role !== 'brushLift' && role !== 'brushHigh';
+      const lanternX = run.actor.x + run.facing * (role === 'lantern' ? 34 : role === 'lever' ? (deluxe ? -9 : 21) : 27);
       const lanternY = run.actor.y - (role === 'lantern' ? 119 : 48);
-      glow(lanternX, lanternY, 82, run.lantern.occupant === 'empty' ? '#e4b35725' : '#6dddbb3b', 1 + Math.sin(time * 3.2) * .06);
+      if (carrying) glow(lanternX, lanternY, 82, run.lantern.occupant === 'empty' ? '#e4b35725' : '#6dddbb3b', 1 + Math.sin(time * 3.2) * .06);
       character(role, run.actor.x, run.actor.y, .48, run.facing);
-      if (run.lantern.occupant !== 'empty') {
+      if (carrying && run.lantern.occupant !== 'empty') {
         glow(lanternX, lanternY, 20, '#80e7c077');
         if (run.lantern.phase === 'sealed') {
           c.strokeStyle = '#e1c580'; c.lineWidth = 1;

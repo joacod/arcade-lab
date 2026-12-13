@@ -8,14 +8,14 @@ import { disposeAll } from '../../engine/disposal.ts';
 import { createGameMenu, menuActions, type CommonMenuIntent } from '../../common/ui/menu.ts';
 import { createThemeChoices } from '../../common/ui/theme-choices.ts';
 import { contentErrors } from './content-validation.ts';
-import { createRun, dispatch, introduce, stepRun, takeEvents, type Command, type Run } from './game.ts';
+import { canSave, createRun, dispatch, introduce, stepRun, takeEvents, type Command, type Run } from './game.ts';
 import { bindInput } from './input.ts';
 import { createPresentation } from './presentation.ts';
 import { arcadeArt, appearances, type Appearance } from './art.ts';
 import { createSound } from './sound.ts';
 import { createReview, geometry } from './review.ts';
 import { createSaveStore } from './storage.ts';
-import { rooms } from './content.ts';
+import { rooms } from './layout.ts';
 import { createUI } from './ui.ts';
 import './style.css';
 type Screen = 'title' | 'playing' | 'paused' | 'victory';
@@ -81,7 +81,7 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
     menu = createGameMenu<CommonMenuIntent, Screen>(host.root, host.surface, ui.scene, {
       id: 'guest', title: 'The Thirteenth Guest', signal: host.signal, pause: ui.pause,
       gameplayUI: [ui.header, ui.toolbar, ui.overlay, ui.feedback, ui.dialogue], theme: themes.element, game: details,
-      controls: '<p>Click a person, object or doorway to interact. Wren walks there before acting. Click the floor to walk. Tab and Enter also reach scene targets.</p><p>The satchel in the upper-right corner opens <b>Inventory (I)</b>. Click an item to select it and return to the scene, then click its target. To combine, choose <b>Combine items</b> first, then two items. Combinations and their results stay inside Inventory. <b>Cancel (X)</b> puts away the item or stops an approach.</p><p>The book beside the satchel opens the <b>Casebook (B)</b>, with evidence and the conversation journal. Read your evidence or choose <b>Connect clues</b> to select a pair and make a deduction. Search the journal by person, place or words and expand an entry to reread it.</p><p>Use Close or the panel’s I / B shortcut to return to the scene. Escape belongs to browser fullscreen. Progress saves automatically after completed interactions.</p>',
+      controls: '<p>Click a person, object or doorway to interact. Wren walks there before acting. Click the floor to walk. Tab and Enter also reach scene targets.</p><p>The satchel in the upper-right corner opens <b>Inventory (I)</b>. Click an item to select it and return to the scene, then click its target. To combine, choose <b>Combine items</b> first, then two items. Combinations and their results stay inside Inventory. <b>Cancel (X)</b> puts away the item or stops Wren before contact.</p><p>The book beside the satchel opens the <b>Casebook (B)</b>, with evidence and the conversation journal. Read your evidence or choose <b>Connect clues</b> to select a pair and make a deduction. Search the journal by person, place or words and expand an entry to reread it.</p><p>Use Close or the panel’s I / B shortcut to return to the scene. Escape belongs to browser fullscreen. Progress saves automatically after completed interactions.</p>',
       actions: [menuActions.start, menuActions.resume, { ...menuActions.restart, screens: ['paused', 'victory'] }, { ...menuActions.quit, screens: ['title', 'paused', 'victory'] }],
       onAction: act, onMute: value => sound.setMuted(value), onFullscreen: () => { void host.toggleFullscreen().then(message => { if (!disposed) menu.displayStatus(message); }); },
     });
@@ -175,14 +175,14 @@ export function mountAdventure(container: HTMLElement, onExit: () => void, fulls
     function send(command: Command) {
       if (disposed || !readiness.ready || screen !== 'playing') return;
       dispatch(run, command);
-      if (!run.pending) presentation?.react(command, presentationTime);
       ui.update(run);
     }
     function frame(steps: number) {
       for (; steps > 0; steps--) { stepRun(run, FIXED_STEP); presentationTime += FIXED_STEP; }
       ui.update(run);
+      if (run.gesture) { presentation?.react(run.gesture, presentationTime); run.gesture = undefined; }
       if (run.events.length) sound.consume(takeEvents(run));
-      if (!run.pending && !run.dialogue && run.saveRevision !== savedRevision && run.saveRevision !== failedRevision) {
+      if (canSave(run) && run.saveRevision !== savedRevision && run.saveRevision !== failedRevision) {
         if (saves.write(run)) savedRevision = run.saveRevision;
         else failedRevision = run.saveRevision;
       }

@@ -1,5 +1,5 @@
+import { canSave, type Run } from './game.ts';
 import { SAVE_KEY, snapshot, readEnvelope, encode } from './save.ts';
-import type { Run } from './game.ts';
 /** Browser storage stays outside the pure story. One atomic envelope holds two snapshots. */
 export function createSaveStore(storage: Pick<Storage, 'getItem' | 'setItem'>, report: (message: string) => void) {
   let expected: string | null = null, writable = true;
@@ -14,7 +14,7 @@ export function createSaveStore(storage: Pick<Storage, 'getItem' | 'setItem'>, r
     available(previous = false) { return !!(previous ? saved?.previous : saved?.current); },
     load(previous = false) { const candidate = previous ? saved?.previous : saved?.current; return candidate ? structuredClone(candidate) : undefined; },
     write(run: Run) {
-      if (run.pending || run.dialogue) { report('Saving after this interaction…'); return false; }
+      if (!canSave(run)) { report('Saving after this interaction…'); return false; }
       if (!writable) return false;
       try {
         if (storage.getItem(SAVE_KEY) !== expected) { writable = false; report('A different tab changed this save. Saving is off. Reopen to load it.'); return false; }

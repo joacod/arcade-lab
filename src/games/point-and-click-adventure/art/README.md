@@ -48,11 +48,17 @@ It exports WebP paintings and sheets, retaining transparent alpha. It crops whol
 drawings and records their bounds; it does not assemble characters from parts.
 Edit complete cels or room plates in the source PNGs, then export again.
 
+For both themes’ kitchen actions run `node src/games/point-and-click-adventure/art/pack-actions.mjs`.
+It separates whole silhouettes along the transparent gaps in the masters. Check the
+gaps and boot anchors when replacing a drawing. Only the kitchen grades these
+sheets and the service assembly.
+
 | Source | Layout and runtime contract |
 | --- | --- |
 | `rooms.png` | 1366 × 1151, two columns and three rows: hall/gallery, library/kitchen, bell/spare hall. Inspected seams and floor-edge registration live in `pack.mjs`. The runtime plates are 960 × 540, with the wall/floor edge registered to y=365. The kitchen now uses the dedicated cleaned plate below instead of its atlas tile. |
 | `kitchen.png` | 1672 × 941 dedicated kitchen painting with the decorative vertical pipe removed. Preserve the same room framing and world y=365 floor seam. |
 | `cast.png` | 1536 × 1024, four columns and three rows. Wren's standing, reach and lantern poses and the five household characters. The original walk studies remain in the source but are superseded by `walk.png`. Explicit crop rectangles and hip/boot anchors live in `../art.ts`. |
+| `actions.png` | Three complete right-facing poses in one row. Brush lift, extended brush and lever grip. Preserve boot registration in `../art.ts`. |
 | `walk.png` | 1536 × 1024, four columns and two rows. Eight complete Wren cels in chronological stride order, registered to a common hip column and boot baseline. The runtime uses `walk.webp`; frame roles, source-scale adjustment and stride distance live in `../art.ts`. |
 | `props.png` | 1254 × 1254, five columns and rows of complete doors, clues, equipment and object states. `prop-frames.ts` records alpha bounds. |
 | `equipment.png` | 1254 × 1254, three columns and rows of inventory tools, casebook, console table, brush and satchel. `equipment-frames.ts` records alpha bounds. |
@@ -92,20 +98,26 @@ hovering target beside the bell. Prop drawings fit the target's visual footprint
 without stretching their aspect ratio. Door arches use a tall architectural
 registration above their hotspot, with thresholds on the authored floor, so
 the opening fits a person. Inventory uses the same prop drawings and separate
-equipment roles. The satchel and casebook drawings also provide the labeled corner controls. Geometry and approach points remain in `../content.ts`.
+equipment roles. The satchel and casebook drawings also provide the labeled corner controls. Geometry and approach points live in `../layout.ts`.
 
 Closed/open service tube and cabinet, screaming/quiet portrait, empty/inhabited
 frame, loose/attached chain and outward/inward mirror have separate authored
 images. Lantern light, chalk, contact shadows, music motes and dust are bounded
 Canvas effects. The bell is drawn before its independent inhabitant.
 
-Walking, reaching and lantern operation observe commands, displacement and
-completed approaches. They never delay an action or alter a puzzle result.
-Examination keeps the standing pose; brief reach and lantern poses mark physical
-interactions. Walls and mounted objects use the [static scenery cache](#scene-cohesion),
+Walking follows displacement. Ordinary reaches and lantern poses respond to
+executed interactions. The extended brush lifts on arrival, touches the high
+grille at contact and lowers during recovery. For the clock, align Wren’s grip
+with the raised lever for the test and the lowered linkage for disconnection.
+Keep his feet planted at the corresponding stance. Both themes use
+[`actions.ts`](../actions.ts) and retain these poses with reduced motion.
+Check [contact milestones](../../../../docs/games/point-and-click-adventure/README.md#review-a-scene)
+before changing a crop or anchor.
+
+Walls and mounted objects use the [static scenery cache](#scene-cohesion),
 rebuilt for room, prop-state and display changes. Floor objects, tables, their contents and
 characters share a depth pass using foot contact or authored support depth, so
-nearer objects occlude Wren. Physical table clearances remain in content. Light
+nearer objects occlude Wren. Table clearance comes from the room layout. Light
 stamps and the vignette are rasterized once instead of painting gradients every
 frame, and live sprites draw complete cels from the room's native-resolution sheets.
 Active-run time freezes cosmetic motion while paused. Reduced motion removes

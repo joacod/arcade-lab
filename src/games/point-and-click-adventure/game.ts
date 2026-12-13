@@ -1,10 +1,12 @@
-import { rooms, targetIds, getTarget, items, itemIds, deductions, evidence, scenes, type RoomId, type TargetId, type ItemId, type Fact, type Point, type Line, type SceneId, type DeductionId, type EvidenceId } from './content.ts';
+import { actions, type ActionKind, type ActiveAction } from './actions.ts';
+import { entranceLanding, rooms, type RoomId, type Point } from './layout.ts';
+import { startingItems, targetIds, getTarget, items, itemIds, deductions, evidence, scenes, sceneResults, whisperCoda, type TargetId, type ItemId, type Fact, type Line, type SceneId, type DeductionId, type EvidenceId } from './content.ts';
 import { beginEntry, finishEntry, retainInvitation, type JournalEntry } from './journal.ts';
-import { topics, responseKey, greetingKey, returnToAvailableTopics } from './conversation.ts';
+import { topics, speakers, greetingKey, returnToAvailableTopics } from './conversation.ts';
 export { topics } from './conversation.ts';
-import { targetState } from './interaction.ts';
+import { approach, targetState } from './interaction.ts';
 import { project, route } from './navigation.ts';
-export type Cue = 'discovery' | 'ghost' | 'mechanism' | 'seal' | 'music' | 'bell';
+export type Cue = 'discovery' | 'ghost' | 'mechanism' | 'seal' | 'music' | 'bell' | typeof actions[ActionKind]['cue'];
 export type TargetCommand = { kind: 'target'; target: TargetId; verb: 'inspect' | 'interact' }
   | { kind: 'target'; target: TargetId; verb: 'use'; item: ItemId };
 export type Command = TargetCommand | { kind: 'walk'; point: Point } | { kind: 'combine'; first: ItemId; second: ItemId }
@@ -15,17 +17,20 @@ export interface Run {
   room: RoomId; actor: Point; facing: number; status: 'active' | 'complete';
   facts: Fact[]; inventory: Record<ItemId, 'inventory' | 'world' | 'consumed'>;
   lantern: { occupant: 'empty' | 'whisper' | 'guest'; phase: 'open' | 'drawn' | 'closed' | 'sealed' };
+  action: ActiveAction | undefined;
+  gesture: 'reach' | 'lantern' | undefined;
   pending: { path: Point[]; command: TargetCommand | undefined } | undefined;
   dialogue: Dialogue | undefined; conversation: TargetId | undefined;
   asked: string[]; topicPath: string[];
   message: string; messageContext: 'scene' | 'inventory' | 'casebook'; journal: JournalEntry[]; revision: number; saveRevision: number; events: Cue[];
 }
+export const canSave = (run: Run) => !run.pending && !run.action && !run.dialogue;
 export const has = (run: Run, fact: Fact) => run.facts.includes(fact);
 export const owns = (run: Run, item: ItemId) => run.inventory[item] === 'inventory';
 export function createRun(): Run {
   return { room: 'hall', actor: { ...rooms.hall.entry }, facing: 1, status: 'active', facts: [],
-    inventory: Object.fromEntries(itemIds.map(id => [id, ['lens', 'lantern', 'bellows', 'fork', 'chalk'].includes(id) ? 'inventory' : 'world'])) as Run['inventory'],
-    lantern: { occupant: 'empty', phase: 'open' }, pending: undefined, dialogue: undefined, conversation: undefined,
+    inventory: Object.fromEntries(itemIds.map(id => [id, startingItems.includes(id) ? 'inventory' : 'world'])) as Run['inventory'],
+    lantern: { occupant: 'empty', phase: 'open' }, pending: undefined, action: undefined, gesture: undefined, dialogue: undefined, conversation: undefined,
     asked: [], topicPath: [], message: '', messageContext: 'scene', journal: [], revision: 0, saveRevision: 0, events: [] };
 }
 /** A received document is retained in full, independently of reading-panel dismissal. */
@@ -34,7 +39,12 @@ export function introduce(run: Run) {
   flag(run, 'introduced');
 }
 function changed(run: Run) { run.saveRevision++; }
-function flag(run: Run, fact: Fact) { if (!has(run, fact)) { run.facts.push(fact); changed(run); if (fact in evidence) run.events.push('discovery'); } }
+function flag(run: Run, fact: Fact, cue: Cue | undefined = Object.hasOwn(evidence, fact) ? 'discovery' : undefined) {
+  if (has(run, fact)) return;
+  run.facts.push(fact);
+  changed(run);
+  if (cue) run.events.push(cue);
+}
 function take(run: Run, item: ItemId) { if (!owns(run, item)) { run.inventory[item] = 'inventory'; changed(run); run.events.push('mechanism'); } }
 function message(run: Run, text: string, context: Run['messageContext'] = 'scene') { run.message = text; run.messageContext = context; }
 function remember(run: Run, line: Line) { run.journal.at(-1)!.lines.push({ ...line }); }
@@ -43,14 +53,16 @@ function speak(run: Run, speaker: string, text: string) {
 }
 export function startScene(run: Run, id: SceneId) {
   run.message = ''; run.pending = undefined; run.conversation = undefined; run.topicPath = [];
-  const lines: Line[] = scenes[id].filter((_, i) => id !== 'ending' || i !== 4 || has(run, 'released')).map(l => ({ ...l }));
-  const title = { testimony: 'Brindle’s account of the bell', confrontation: 'Confronting Professor Vale', ending: 'Case closed' }[id];
+  const lines: Line[] = scenes[id].map(line => ({ ...line }));
+  if (id === 'ending' && has(run, 'released')) lines.push({ ...whisperCoda });
+  const { title } = sceneResults[id];
   run.dialogue = { lines, index: 0, scene: id }; beginEntry(run.journal, title, run.room, lines[0]!); run.revision++;
 }
 function finishScene(run: Run, id: SceneId | undefined) {
-  if (id === 'testimony') { flag(run, 'testimony'); }
-  if (id === 'confrontation') { flag(run, 'confronted'); flag(run, 'voice'); run.events.push('bell'); }
-  if (id === 'ending') { flag(run, 'finished'); run.status = 'complete'; run.events.push('bell'); }
+  if (!id) return;
+  for (const fact of sceneResults[id].facts) flag(run, fact);
+  if (sceneResults[id].bell) run.events.push('bell');
+  if (id === 'ending') run.status = 'complete';
 }
 function advance(run: Run, skip = false) {
   const dialog = run.dialogue;
@@ -76,28 +88,15 @@ function topic(run: Run, id: string) {
   const choice = topics(run, run.conversation).find(t => t.id === id);
   if (!choice) return;
   const person = run.conversation, speaker = getTarget(person).name;
-  const key = responseKey(run, id);
+  const { key, reply } = choice;
   if (choice.children) run.topicPath.push(id);
   if (run.asked.includes(key)) return;
   const path = [...run.topicPath];
-  switch (id) {
-    case 'evelyn-case': speak(run, 'Evelyn', 'The portraits only began screaming after Vale repaired the service tubes. Oswald has been restless ever since. I should have listened to him.'); break;
-    case 'evelyn-key': take(run, 'cabinetKey'); speak(run, 'Evelyn', 'Of course. The winding key is in the kitchen cabinet. If that old music box comforts Mrs. Brindle, please wind it.'); break;
-    case 'evelyn-family': speak(run, 'Evelyn', 'Brindle raised my grandmother. Death has done very little to diminish her standards. She still remembers the family, when the rest of her memories fail.'); break;
-    case 'evelyn-photo': speak(run, 'Evelyn', 'The photograph beside her music box shows my grandmother as a child. Brindle always kept it where the lamplight could reach it.'); break;
-    case 'vale-case': speak(run, 'Vale', has(run, 'confronted') ? 'I thought I would command it. Please, Wren. Stop it before it learns to be me.' : 'Clear out the violent spirits. Particularly the knight. That chain is plainly part of some sinister ceremony.'); break;
-    case 'vale-voice': flag(run, 'voice'); speak(run, 'Vale', 'I assure you, there is a perfectly rational explanation. [The same words drift from upstairs. Vale has stopped speaking.]'); break;
-    case 'vale-mark': speak(run, 'Vale', 'My restoration mark. Naturally. There are miles of service tubes here. Nothing supernatural about plumbing, Mr. Wren.'); break;
-    case 'confront': startScene(run, 'confrontation'); break;
-    case 'oswald-chain': speak(run, 'Oswald', 'A protector should not have to explain his chain to a man paid to remove him. Find out what your employer has been doing below stairs.'); break;
-    case 'oswald-portrait': speak(run, 'Oswald', 'Silver-lined portraits house little household echoes. Use your occupied lantern on the empty frame. No need to keep an innocent whisper in a bottle.'); break;
-    case 'oswald-ward': speak(run, 'Oswald', has(run, 'confronted') ? 'The Guest is too strong for your lantern until the chain, chalk boundary and mirror are restored. Then draw it in, close the shutter and seal it with the fork. Secure the vessel in the bell housing.' : 'I guard that door. Ask the housekeeper what we were protecting, then read the keeper’s account. I will not let Vale’s hired exorcist pass.'); break;
-    case 'brindle-memory':
-      if (has(run, 'music') && has(run, 'photoLit')) {
-        startScene(run, 'testimony');
-      } else speak(run, 'Brindle', 'The music… and that photograph… I cannot quite hold myself together. A little light, Mr. Wren. A familiar tune.');
-      break;
-    case 'brindle-family': speak(run, 'Brindle', 'I have been dead for sixty-three years, Mr. Wren. The dust is considerably older.'); break;
+  if ('scene' in reply) startScene(run, reply.scene);
+  else {
+    if (reply.give) take(run, reply.give);
+    if (reply.fact) flag(run, reply.fact);
+    speak(run, speakers[person]!.speaker, reply.text);
   }
   run.conversation = person; run.topicPath = path;
   if (run.dialogue) run.dialogue.response = key;
@@ -110,11 +109,6 @@ function inspect(run: Run, id: TargetId) {
   else if (id === 'guest' && wardReady(run)) message(run, 'Its borrowed face is coming apart. The ward has weakened it enough for the lantern.');
   else message(run, targetState(run, id).description);
 }
-export function entranceLanding(entrance: TargetId) {
-  const { at, room } = getTarget(entrance);
-  const facing = at.x > 480 ? -1 : 1;
-  return { facing, point: project({ x: at.x + facing * 60, y: at.y }, rooms[room].floor) };
-}
 function interact(run: Run, id: TargetId) {
   const target = getTarget(id);
   if (target.destination) {
@@ -122,32 +116,32 @@ function interact(run: Run, id: TargetId) {
     const from = run.room;
     run.room = target.destination;
     const entrance = targetIds.find(id => getTarget(id).room === run.room && getTarget(id).destination === from);
-    const landing = entrance && entranceLanding(entrance);
+    const landing = entrance && entranceLanding(getTarget(entrance));
     run.facing = landing?.facing ?? 1;
     run.actor = landing?.point ?? { ...rooms[run.room].entry };
     run.conversation = undefined; changed(run);
     message(run, ''); run.events.push('mechanism'); return;
   }
-  if (['evelyn', 'vale', 'oswald', 'brindle'].includes(id)) {
+  const person = speakers[id];
+  if (person) {
     run.conversation = id; run.topicPath = [];
     if (!run.asked.includes(greetingKey(id))) {
-      speak(run, target.name, id === 'oswald' ? 'You stand before Sir Oswald Blackthorn. Kindly face the head, not the collar.' : id === 'brindle' ? 'Do mind the carpet. Floating is no excuse for bad manners.' : id === 'evelyn' ? 'Please save my home, Mr. Wren. And try to save a little of its dignity.' : has(run, 'confronted') ? 'Please, Wren. Do not let it leave wearing my face.' : 'The knight, Wren. Deal with the knight.');
+      speak(run, target.name, person.confronted && has(run, 'confronted') ? person.confronted : person.greeting);
       run.dialogue!.response = greetingKey(id);
     }
     return;
   }
   switch (id) {
-    case 'brush': case 'poker': take(run, id); message(run, `${items[id].name} added to your case.`); break;
+    case 'brush': case 'poker': run.gesture = 'reach'; take(run, id); message(run, `${items[id].name} added to your case.`); break;
     case 'cabinet':
       message(run, owns(run, 'cabinetKey') ? 'Locked. The keyhole matches the household key.' : 'Locked. Evelyn has the household key. She may be willing to lend it.');
       break;
     case 'clock':
       if (!has(run, 'tubeOpen')) message(run, 'The lever will not move. Its drive rod is seized inside the soot-choked cleanout high above.');
-      else if (!has(run, 'mechanism')) { flag(run, 'mechanism'); run.events.push('mechanism'); message(run, 'You pull the lower test lever. The portrait screams upstairs. Its draft is explained: bellows, reed, service tube.'); }
-      else { flag(run, 'disabled'); message(run, 'You disconnect the clock linkage. The false screaming stops. The mechanism remains available as evidence.'); }
+      else stage(run, has(run, 'mechanism') ? 'disconnect' : 'test');
       break;
-    case 'chain': flag(run, 'chain'); run.events.push('mechanism'); message(run, 'The chain is secured to the marked anchor. A restraint, never a weapon.'); break;
-    case 'mirror': flag(run, 'mirror'); run.events.push('ghost'); message(run, 'The mirror faces inward. The Guest suddenly looks less like a man and more like an excuse.'); break;
+    case 'chain': run.gesture = 'reach'; flag(run, 'chain'); run.events.push('mechanism'); message(run, 'The chain is secured to the marked anchor. A restraint, never a weapon.'); break;
+    case 'mirror': run.gesture = 'reach'; flag(run, 'mirror'); run.events.push('ghost'); message(run, 'The mirror faces inward. The Guest suddenly looks less like a man and more like an excuse.'); break;
     case 'housing': secure(run); break;
     case 'whisper': message(run, '“A perfectly rational explanation!” it squeaks.'); break;
     case 'guest': message(run, '“I assure you… I assure you…” It cannot answer a fresh question.'); break;
@@ -169,6 +163,7 @@ function use(run: Run, id: TargetId, item: ItemId) {
   if (!owns(run, item)) return;
   if (item === 'lens') { inspect(run, id); return; }
   if (item === 'lantern') {
+    run.gesture = 'lantern';
     if (id === 'whisper' && has(run, 'whisperLit')) { message(run, 'The whisper’s outline is still clear.'); return; }
     if (id === 'photo' && has(run, 'photoLit') || id === 'emptyFrame' && has(run, 'released')) { inspect(run, id); return; }
     if (id === 'whisper') { flag(run, 'whisperLit'); message(run, 'Raking light outlines a tiny, loose spirit.'); run.events.push('ghost'); return; }
@@ -185,27 +180,29 @@ function use(run: Run, id: TargetId, item: ItemId) {
     return;
   }
   if (item === 'bellows') {
+    run.gesture = 'lantern';
     if (id === 'whisper' || id === 'guest') drawSpirit(run, id);
     else message(run, id === 'oswald' ? '“I am a knight, sir. Not a draft.” Anchored spirits cannot simply be drawn in.' : 'Ordinary air.');
     return;
   }
   if (id === 'tube' && ['longBrush', 'brush', 'poker'].includes(item)) {
     if (has(run, 'tubeOpen')) inspect(run, id);
-    else if (item === 'longBrush') { flag(run, 'tubeOpen'); message(run, 'The extended brush reaches the high grille. You sweep out the soot and lift the latch with its hooked shaft. Bellows and a reed are exposed; the clock lever below is free.'); }
+    else if (item === 'longBrush') stage(run, 'sweep');
     else message(run, item === 'brush' ? 'The short brush cannot reach the high grille. Its threaded head could fit something longer.' : 'The poker reaches the high latch, but cannot sweep the packed soot from the grille. Its threaded end might help.');
     return;
   }
   if ((item === 'cabinetKey' && id === 'cabinet' && has(run, 'cabinetOpen'))
     || (item === 'windingKey' && id === 'musicBox' && has(run, 'music'))
     || (item === 'chalk' && id === 'ward' && has(run, 'ward'))) { inspect(run, id); return; }
-  if (item === 'cabinetKey' && id === 'cabinet') { flag(run, 'cabinetOpen'); take(run, 'windingKey'); message(run, 'The cabinet opens. You take the music-box winding key.'); return; }
-  if (item === 'windingKey' && id === 'musicBox') { flag(run, 'music'); run.events.push('music'); message(run, 'The familiar tune plays. Brindle steadies.'); return; }
-  if (item === 'chalk' && id === 'ward') { flag(run, 'ward'); message(run, 'You complete the chalk boundary. The circle holds.'); run.events.push('seal'); return; }
+  if (item === 'cabinetKey' && id === 'cabinet') { run.gesture = 'reach'; flag(run, 'cabinetOpen'); take(run, 'windingKey'); message(run, 'The cabinet opens. You take the music-box winding key.'); return; }
+  if (item === 'windingKey' && id === 'musicBox') { run.gesture = 'reach'; flag(run, 'music'); run.events.push('music'); message(run, 'The familiar tune plays. Brindle steadies.'); return; }
+  if (item === 'chalk' && id === 'ward') { run.gesture = 'reach'; flag(run, 'ward'); message(run, 'You complete the chalk boundary. The circle holds.'); run.events.push('seal'); return; }
   if (item === 'fork') { tool(run, item); return; }
   message(run, `${items[item].name} does not help with ${targetState(run, id).name.toLowerCase()}.`);
 }
 function tool(run: Run, item: ItemId) {
   if (!owns(run, item)) return;
+  if (item === 'lantern' || item === 'fork') run.gesture = 'lantern';
   if (item === 'lantern') {
     if (run.lantern.phase === 'drawn') { run.lantern.phase = 'closed'; changed(run); message(run, 'Shutter closed.'); }
     else message(run, run.lantern.phase === 'closed' ? 'The shutter is closed.' : run.lantern.phase === 'sealed' ? 'Already sealed.' : 'The lantern is empty.');
@@ -215,9 +212,12 @@ function tool(run: Run, item: ItemId) {
     else message(run, 'A clear note. There is no unsealed presence behind a closed shutter.');
   } else message(run, items[item].description);
 }
+function stage(run: Run, kind: ActionKind) {
+  run.action = { kind, elapsed: 0, committed: false };
+}
 function execute(run: Run, command: TargetCommand) {
   if (!visible(run, command.target)) return;
-  const target = getTarget(command.target), facing = Math.sign(target.x + target.w / 2 - run.actor.x);
+  const target = getTarget(command.target), facing = Math.sign(target.faceX - run.actor.x);
   if (facing) run.facing = facing;
   if (command.verb === 'use') use(run, command.target, command.item);
   else if (command.verb === 'inspect' || targetState(run, command.target).verb === 'inspect') inspect(run, command.target);
@@ -231,6 +231,10 @@ export function dispatch(run: Run, command: Command) {
   if (command.kind === 'back') { run.topicPath.pop(); returnToAvailableTopics(run); return; }
   if (command.kind === 'leave') { run.conversation = undefined; run.topicPath = []; run.message = ''; return; }
   if (command.kind === 'topic') { topic(run, command.id); return; }
+  if (command.kind === 'target' && (!visible(run, command.target) || command.verb === 'use' && !owns(run, command.item))) return;
+  // Replacement cancels wind-up or shortens recovery. Contact effects are durable.
+  run.action = undefined;
+  run.gesture = undefined;
   if (command.kind === 'cancel') { run.pending = undefined; run.conversation = undefined; run.topicPath = []; message(run, ''); return; }
   if (command.kind === 'deduce') {
     run.pending = undefined;
@@ -250,15 +254,19 @@ export function dispatch(run: Run, command: Command) {
     } else message(run, 'Those items have no useful connection.', 'inventory');
     return;
   }
-  if (command.kind === 'tool') { run.pending = undefined; tool(run, command.item); return; }
-  if (command.kind === 'target' && (!visible(run, command.target) || command.verb === 'use' && !owns(run, command.item))) return;
+  if (command.kind === 'tool') {
+    run.pending = undefined;
+    tool(run, command.item);
+    return;
+  }
   run.conversation = undefined; run.topicPath = [];
   if (command.kind === 'target') {
     run.pending = undefined;
-    const path = route(run.actor, getTarget(command.target).at, rooms[run.room].floor);
+    const at = approach(run, command.target);
+    const path = route(run.actor, at, rooms[run.room].floor);
     if (!path) { message(run, 'There is no clear approach to that target.'); return; }
     message(run, '');
-    if (Math.hypot(run.actor.x - getTarget(command.target).at.x, run.actor.y - getTarget(command.target).at.y) < 1) execute(run, command);
+    if (Math.hypot(run.actor.x - at.x, run.actor.y - at.y) < 1) execute(run, command);
     else run.pending = { path, command };
   } else if (command.kind === 'walk') {
     const destination = project(command.point, rooms[run.room].floor), path = route(run.actor, destination, rooms[run.room].floor);
@@ -268,6 +276,19 @@ export function dispatch(run: Run, command: Command) {
 }
 export function stepRun(run: Run, dt: number) {
   if (run.status !== 'active' || !Number.isFinite(dt) || dt <= 0) return;
+  const action = run.action;
+  if (action) {
+    const spec = actions[action.kind];
+    action.elapsed = Math.min(spec.duration, action.elapsed + dt);
+    if (!action.committed && action.elapsed >= spec.contact) {
+      action.committed = true;
+      flag(run, spec.fact, spec.cue);
+      message(run, spec.message);
+      run.revision++;
+    }
+    if (action.elapsed >= spec.duration) { run.action = undefined; run.revision++; }
+    return;
+  }
   const pending = run.pending;
   if (!pending || run.dialogue) return;
   let travel = 320 * Math.min(dt, .1);

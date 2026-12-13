@@ -1,4 +1,5 @@
-import { rooms, invitation, type Line, type RoomId } from './content.ts';
+import { rooms, type RoomId } from './layout.ts';
+import { invitation, type Line } from './content.ts';
 
 export interface JournalEntry { title: string; room?: RoomId; lines: Line[] }
 const ENTRY_LIMIT = 128;

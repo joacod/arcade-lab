@@ -2,13 +2,15 @@
 
 **Arcade: Blackthorn by Candlelight · Deluxe: Blackthorn Nocturne · collection ID `guest`.** A complete short point-and-click case with painted Gothic rooms, complete character cels and illustrated investigative tools. Select **The Thirteenth Guest** in the collection and press **Play**, or **Continue saved adventure** to resume this browser’s saved case.
 
-![The Thirteenth Guest · Deluxe: Wren beside the wall-mounted service assembly, with its high cleanout and reachable clock control](preview.webp)
+![The Thirteenth Guest · Deluxe: Wren reaching the high grille with the extended brush](preview.webp)
 
 Blackthorn Castle, 1889. Percival Wren, Consulting Detective of Unnatural Affairs, has been hired to clear a troublesome haunting. Investigate physical clues, question an eccentric household, and work out why the ghosts seem more worried about your client than about you. The kit is brass, leather, glass and candlelight. No deaths, timed conversation choices or irretrievable essential items interrupt the investigation.
 
 ## Playing the case
 
-Click a person to talk, an object to investigate or collect it, or a doorway to enter. Hover or keyboard focus names the action before activation. Clicking the floor walks there. Floor routes leave clearance around tables; tabletop objects have approaches on the clear floor. Wren and floor objects share depth ordering so he passes behind nearer silhouettes. Examine, talk, pickup, item use and exits wait for Wren to reach the authored approach point; actions at his current position respond immediately. Doorways place him just inside the corresponding entrance in the next room, facing inward. Wren faces the selected target when he reaches it. Tools used on themselves and inventory combinations operate where Wren is standing. Clicking elsewhere replaces an approach; X cancels it without a status panel. Opening a reading panel cancels the approach so its result cannot interrupt your reading.
+Click a person to talk, an object to investigate or collect it, or a doorway to enter. Hover or keyboard focus names the action before activation. Click the floor to walk. Wren walks around furniture and people, stands beside speakers and faces them. He can pass through floating spirits. Doorways place him just inside the matching entrance, facing inward.
+
+Most actions happen when Wren arrives. Using the extended brush, testing the clock and disconnecting it take effect when the tool or hand makes contact. Click elsewhere, press X or open Inventory or Casebook to interrupt. Before contact this cancels the action. Afterwards Wren keeps the result and can move straight on. Inventory combinations and tools used on themselves work where he stands.
 
 The scene stays visible across the viewport. The illustrated satchel and book in the upper-right corner open **Inventory (I)** and **Casebook (B)**. Their labels remain visible for touch and keyboard users. Inventory and notes open as dismissible panels; dialogue and conversation choices share one place over the scene. How to play lives in the shared Settings screen. Close dismisses a panel; I / B also toggle their panels. Cancel (X) appears only while an inventory item is selected.
 
@@ -18,7 +20,7 @@ The scene stays visible across the viewport. The illustrated satchel and book in
 | Inventory → item → scene target | Select an item, close Inventory and use it once |
 | Inventory → Combine items → first item → second item | Combine without leaving Inventory |
 | I / B during play | Open Inventory / Casebook |
-| X during play | Put away an item and cancel an approach |
+| X during play | Put away an item, stop walking or interrupt an action |
 | Tab, Shift+Tab, Enter or Space | Navigate and activate native scene targets, inventory and conversation controls |
 | Next / Continue | Advance a spoken line |
 | Skip scene | Complete the current scene’s story result immediately |
@@ -45,7 +47,7 @@ The existing renderer respects the system reduced-motion preference without an e
 
 ## Progress and saves
 
-Autosave runs after completed interactions, movement, conversations and scene endpoints. An in-flight approach or partially read scene is never written as a partial puzzle result. Skipping and normally completing a scene commit the same story effects.
+Autosave runs after completed interactions, movement, conversations and scene endpoints. Saving waits through walking, contact and recovery, and through partially read scenes. Pausing or switching themes preserves the exact stage of an action. Skipping and normally completing a scene commit the same story effects.
 
 This game is the collection’s local-persistence exception. A browser mount is still fresh; continuation is an explicit title-screen action. **Resume** continues the currently paused session. **Play** and **Restart** begin a new case. The save envelope holds the latest snapshot and one previous distinct snapshot, which subsequent progress replaces. **Continue saved adventure** loads the latest valid state. **Recover backup adventure** appears only when the latest state is unreadable and the backup is valid. Normal startup never offers both. It is a rolling recovery point, not a permanent archive of the previous playthrough.
 
@@ -57,11 +59,13 @@ All adventure-specific code lives in [`src/games/point-and-click-adventure/`](..
 
 | Owner | Responsibility |
 | --- | --- |
-| [`content.ts`](../../../src/games/point-and-click-adventure/content.ts) | Typed room geometry, targets, inventory definitions, evidence, conclusions, facts and scene text |
+| [`content.ts`](../../../src/games/point-and-click-adventure/content.ts) | Targets, inventory definitions, evidence, conclusions, facts and scene text |
+| [`layout.ts`](../../../src/games/point-and-click-adventure/layout.ts) | World and room bounds, solid footprints, door landings, stances, facing, hit areas and draw anchors |
+| [`actions.ts`](../../../src/games/point-and-click-adventure/actions.ts) | Contact and recovery times, committed facts, feedback and sound cues for staged actions |
 | [`game.ts`](../../../src/games/point-and-click-adventure/game.ts) | Pure command dispatch, pending approaches, inventory transformations, spoken responses, story effects and victory |
-| [`conversation.ts`](../../../src/games/point-and-click-adventure/conversation.ts) | Topic trees, conditional answer identities, exhaustion and return to available parent choices |
+| [`conversation.ts`](../../../src/games/point-and-click-adventure/conversation.ts) | Speakers, greetings, topic trees, prerequisites, replies, effects, stable keys and transcript migration |
 | [`navigation.ts`](../../../src/games/point-and-click-adventure/navigation.ts) | Routes through connected rectangular floor cells and projects floor clicks |
-| [`content-validation.ts`](../../../src/games/point-and-click-adventure/content-validation.ts) | Named room/target diagnostics for invalid geometry and unreachable approaches |
+| [`content-validation.ts`](../../../src/games/point-and-click-adventure/content-validation.ts) | Geometry, connectivity, reciprocal doors, conversation, evidence and contact diagnostics |
 | [`journal.ts`](../../../src/games/point-and-click-adventure/journal.ts) | Conversation entries, duplicate suppression, search and migration of older transcripts |
 | [`save.ts`](../../../src/games/point-and-click-adventure/save.ts) | Stable snapshots, validation and reconstruction of durable state |
 | [`storage.ts`](../../../src/games/point-and-click-adventure/storage.ts) | Browser storage, rolling backup, conflict detection and failure feedback |
@@ -73,9 +77,15 @@ All adventure-specific code lives in [`src/games/point-and-click-adventure/`](..
 | [`sound.ts`](../../../src/games/point-and-click-adventure/sound.ts) | AudioBits recipes, cue admission and shared audio lifecycle composition |
 | [`app.ts`](../../../src/games/point-and-click-adventure/app.ts) | Synchronous mounting, shared host/menu/focus owners, fixed stepping, saves and disposal |
 
-To adapt the foundation, replace the typed room/cast/item/evidence definitions and authored scene text together with their story rules in `game.ts`. Update the validation dependencies and give a different adventure its own story identity and save namespace. Presentation roles, crops, anchors and validation live in `art.ts`, with drawing in `presentation.ts`; logical geometry stays in content. Deluxe's lazy artwork definition lives in `deluxe.ts`, with its local [brief and export contract](../../../src/games/point-and-click-adventure/art/DELUXE.md). The kitchen and library use connected floor cells around their tables. The other rooms each use a rectangular floor. The renderer skips unchanged frames when paused, at victory or idle with reduced motion. It still responds to viewport, pose and system motion changes.
+To adapt the foundation, replace the typed room/cast/item/evidence definitions and authored scene text together with their story rules in `game.ts`. Update the validation dependencies and give a different adventure its own story identity and save namespace. Presentation roles, crops, anchors and validation live in `art.ts`, with drawing in `presentation.ts`; logical geometry lives in `layout.ts`. Deluxe's lazy artwork definition lives in `deluxe.ts`, with its local [brief and export contract](../../../src/games/point-and-click-adventure/art/DELUXE.md). Each room carves the solid footprints once with clearance for Wren. Movement, restored positions, doorway landings and debug views use the resulting cells. The renderer skips unchanged frames when paused, at victory or idle with reduced motion. It still responds to viewport, pose and system motion changes.
 
 The pure rules accept semantic commands and emit semantic audio cues. No rule depends on DOM focus, animation completion, sound completion or frame rate. The browser session owns scheduling and storage, while decorative time belongs to presentation. Selecting a tool, a journal view or evidence cards is UI state, not story progression.
+
+### Authoring a response or action
+
+Keep the topic ID and any variant key stable when editing a question. Preserve old journal titles and reply prefixes in the migration path before changing the words they match. A scene’s ID connects its lines to the same completion effects whether read or skipped. The optional whisper coda follows the release fact.
+
+For physical actions, register the stance against the contact cel in each theme. The clock has a second stance for the lowered handle. Use the fixed step in `game.ts` to advance the action, apply the fact and issue the cue once. The renderer reads the committed state for the contact pose. Ordinary reaches and lantern gestures come from the executed interaction and have no gameplay delay.
 
 ## Review a scene
 
@@ -83,21 +93,24 @@ Run `pnpm review:guest` to list fixture URLs, targets, owners and artwork sizes.
 
 ```sh
 pnpm review:guest gallery --target portrait
+pnpm review:guest kitchen --target tube --item longBrush --deluxe --until contact --capture /tmp/guest-contact.png
+pnpm review:guest clock --target clock --until before-contact
 pnpm review:guest kitchen --target tube --item longBrush --geometry --steps 16 --deluxe --capture /tmp/guest-walk.png
 ```
 
-Without `--steps`, the command stops at arrival. A count steps forward from dispatch. For real input, run `pnpm dev`, open the printed origin with `/the-thirteenth-guest/?adventureReview=kitchen` and select **Review fixture**. This uses an isolated, validated in-memory save. Play and Restart still start a new case. Only the development build enables the query parameters and review bridge.
+The command stops at arrival by default. Use `--until` for a milestone or `--steps` for a count from dispatch. For real input, run `pnpm dev`, open the printed origin with `/the-thirteenth-guest/?adventureReview=kitchen` and select **Review fixture**. This uses an isolated, validated in-memory save. Play and Restart still start a new case. Only the development build enables the query parameters and review bridge.
 
 | Fixture | Starting point |
 | --- | --- |
 | `evelyn` | Hall before the first greeting |
 | `kitchen` | Extended brush assembled, high cleanout still blocked |
+| `clock` | Grille open, lever ready to test |
 | `gallery` | Clock disconnected, vent evidence undiscovered |
 | `bell` | Ward restored, empty lantern ready for the Guest |
 
-Add `&adventureDebug=pivots` for geometry with character baselines and Wren’s current pose. Green outlines show walkable cells, red shading marks excluded floor, yellow dots show approaches and orange dots mark entrance landings. White marks show Wren's feet and path. Cyan rectangles show logical target bounds and dashed pink outlines show actual DOM buttons after touch padding. Using `?adventureDebug` alone draws geometry **with normal saving**.
+Add `&adventureDebug=pivots` for geometry with character baselines and Wren’s current pose. Green outlines show walkable cells, red outlines show solid footprints and Wren’s clearance, red shading marks excluded floor, yellow dots show approaches and orange dots mark entrance landings. White marks show Wren's feet and path. Cyan rectangles show logical target bounds and dashed pink outlines show actual DOM buttons after touch padding. Using `?adventureDebug` alone draws geometry **with normal saving**.
 
-During fixture play, `window.__guestReview.state()` returns a detached view of the room, target IDs, world coordinates, viewport hit boxes, inventory, facts, movement and dialogue. Use `pause()` and `play()` on that object to hold and release automatic stepping. `reset()` restores the starting fixture. Dispatch, reset and stepping hold the simulation clock. The game’s pause menu still requires Resume.
+During fixture play, `window.__guestReview.state()` returns a detached view of the room, target IDs, world coordinates, viewport hit boxes, inventory, facts, movement, staged action and dialogue. Use `pause()` and `play()` on that object to hold and release automatic stepping. `reset()` restores the starting fixture. Dispatch, reset and stepping hold the simulation clock. The game’s pause menu still requires Resume.
 
 ```js
 const review = window.__guestReview
@@ -105,11 +118,14 @@ review.reset()
 review.dispatch({ kind: 'target', target: 'tube', verb: 'use', item: 'longBrush' })
 review.step(16)
 review.stepUntil('arrival')
+review.stepUntil('before-contact')
+review.stepUntil('contact')
+review.stepUntil('action-end')
 review.stepUntil('idle')
 review.play()
 ```
 
-Each step uses the normal fixed update. `stepUntil` accepts `arrival`, `idle` or `dialogue` and returns the reached flag, step count and resulting state. It stops if the goal needs further input or exceeds the bound. For a hit-testing or focus issue, repeat the action with real controls. See [point-and-click authoring](../../../.agents/skills/arcade-lab/references/point-and-click.md).
+Each step uses the normal fixed update. `stepUntil` accepts the milestones above and `dialogue`. It returns the reached flag, step count and resulting state. `before-contact` stops one update before the effect, `contact` includes it and `action-end` waits for recovery. It stops if the goal needs further input or exceeds the bound. For a hit-testing or focus issue, repeat the action with real controls. See [point-and-click authoring](../../../.agents/skills/arcade-lab/references/point-and-click.md).
 
 ## Story and presentation
 

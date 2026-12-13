@@ -1,11 +1,13 @@
+import { FIXED_STEP } from '../../engine/clock.ts';
+import { actions } from './actions.ts';
 import type { CastRole } from './art.ts';
-import { floorBounds, getTarget, rooms, type Point } from './content.ts';
-import { createRun, entranceLanding, introduce, roomTargets, topics, type Command, type Run } from './game.ts';
-import { WORLD } from './presentation.ts';
-import { interaction } from './interaction.ts';
+import { getTarget } from './content.ts';
+import { entranceLanding, feet, floorBounds, rooms, WORLD, type Point } from './layout.ts';
+import { createRun, introduce, roomTargets, topics, type Command, type Run } from './game.ts';
+import { approach, interaction } from './interaction.ts';
 import { encode, restore, snapshot } from './save.ts';
 
-export const fixtureNames = ['evelyn', 'kitchen', 'gallery', 'bell'] as const;
+export const fixtureNames = ['evelyn', 'kitchen', 'clock', 'gallery', 'bell'] as const;
 
 export function fixture(name: string): Run {
   const run = createRun();
@@ -16,6 +18,10 @@ export function fixture(name: string): Run {
   }
   switch (name) {
     case 'evelyn': break;
+    case 'clock':
+      run.facts.push('tubeOpen');
+      run.room = 'kitchen';
+      break;
     case 'kitchen':
       run.room = 'kitchen';
       break;
@@ -49,7 +55,7 @@ interface Session {
   advance(steps: number): void;
 }
 
-type Milestone = 'arrival' | 'dialogue' | 'idle';
+type Milestone = 'arrival' | 'dialogue' | 'idle' | 'before-contact' | 'contact' | 'action-end';
 const maxSteps = 360;
 
 export function createReview(name: string, session: Session) {
@@ -58,16 +64,17 @@ export function createReview(name: string, session: Session) {
   function state() {
     const run = session.run();
     const targets = roomTargets(run).map(id => {
-      const { at, x, y, w, h, destination } = getTarget(id);
+      const target = getTarget(id);
+      const { hit, destination } = target;
       const button = session.root.querySelector<HTMLButtonElement>(`[data-focus="target-${id}"]`);
       const box = button?.getBoundingClientRect();
-      return { id, at, bounds: { x, y, w, h }, landing: destination && entranceLanding(id),
+      return { id, at: approach(run, id), bounds: hit, landing: destination && entranceLanding(target),
         label: button?.ariaLabel ?? interaction(run, id).label,
         hitBox: box?.width ? { x: box.x, y: box.y, w: box.width, h: box.height } : undefined };
     });
     const { room, actor, facing, pending, facts, inventory, lantern, conversation, dialogue, message, status } = run;
     return structuredClone({ name, frozen, screen: session.root.dataset.screen, theme: session.root.dataset.theme,
-      room, actor, facing, pose: session.role(), pending, facts, inventory, lantern, conversation,
+      room, actor, facing, pose: session.role(), pending, action: run.action, facts, inventory, lantern, conversation,
       dialogue: dialogue?.lines[dialogue.index], topics: conversation && !dialogue ? topics(run, conversation).map(t => t.id) : [],
       message, status, targets });
   }
@@ -84,19 +91,25 @@ export function createReview(name: string, session: Session) {
   }
   function stepUntil(goal: Milestone) {
     hold();
+    let staged = !!session.run().action;
     const reached = () => {
       const run = session.run();
       switch (goal) {
         case 'arrival': return !run.pending;
         case 'dialogue': return !!run.dialogue || !!run.conversation;
-        case 'idle': return !run.pending && !run.dialogue && !run.conversation && session.role() === 'idle';
-        default: throw new Error('Expected arrival, dialogue or idle.');
+        case 'before-contact': return !!run.action && !run.action.committed && run.action.elapsed + FIXED_STEP >= actions[run.action.kind].contact;
+        case 'contact': return !!run.action?.committed;
+        case 'action-end': return staged && !run.action;
+        case 'idle': return !run.action && !run.pending && !run.dialogue && !run.conversation && session.role() === 'idle';
+        default: throw new Error(`Unknown milestone: ${goal}`);
       }
     };
     let steps = 0;
     while (!reached() && session.playing() && steps < maxSteps) {
-      if (!session.run().pending && (goal !== 'idle' || session.run().dialogue || session.run().conversation)) break;
+      const run = session.run();
+      if (!run.pending && !run.action && (goal !== 'idle' || run.dialogue || run.conversation)) break;
       session.advance(1);
+      staged ||= !!session.run().action;
       steps++;
     }
     return { reached: reached(), steps, state: state() };
@@ -138,16 +151,19 @@ export function geometry(root: HTMLElement, pivots: boolean) {
     c.fillStyle = '#ff553c55'; c.fill('evenodd');
     c.strokeStyle = '#59ffb4';
     for (const f of floor) c.strokeRect(f.x, f.y, f.w, f.h);
+    c.strokeStyle = '#ff7554';
+    for (const solid of rooms[run.room].solids) c.strokeRect(solid.x, solid.y, solid.w, solid.h);
+    c.strokeRect(run.actor.x - feet.halfWidth, run.actor.y - feet.depth, 2 * feet.halfWidth, 2 * feet.depth);
     c.font = 'bold 13px monospace';
     for (const id of roomTargets(run)) {
-      const t = getTarget(id);
+      const target = getTarget(id), t = target.hit;
       c.strokeStyle = '#67dcff'; c.strokeRect(t.x, t.y, t.w, t.h);
       const width = c.measureText(id).width + 6, left = Math.min(t.x, WORLD.width - width);
       c.fillStyle = '#06111bde'; c.fillRect(left, t.y - 16, width, 16);
       c.fillStyle = '#fff'; c.fillText(id, left + 3, t.y - 4);
-      mark(t.at, '#ffe468');
-      if (t.destination) mark(entranceLanding(id).point, '#ff9443');
-      if (pivots && (t.kind === 'person' || t.kind === 'ghost')) mark({ x: t.x + t.w / 2, y: t.y + t.h }, '#fff');
+      mark(approach(run, id), '#ffe468');
+      if (target.destination) mark(entranceLanding(target).point, '#ff9443');
+      if (pivots && (target.kind === 'person' || target.kind === 'ghost')) mark({ x: target.draw.x + target.draw.w / 2, y: target.draw.y + target.draw.h }, '#fff');
     }
     if (run.pending) {
       c.beginPath(); c.moveTo(run.actor.x, run.actor.y);

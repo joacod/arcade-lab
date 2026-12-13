@@ -88,3 +88,7 @@ Preserve every hatch, open door, bellows, reed, lower drive pipe, shaft, clock g
 ## Kitchen pipe removal
 
 Use case: precise-object-edit. Edit the 960 × 540 kitchen painting. Remove only the copper vertical drain pipe around x=535–580, y=0–145, including elbow and wall flange. Fill its silhouette with matching soot-dark masonry and candlelit wall texture. Preserve the fireplace, hood, all other masonry, floor seam at y=365, floor, perspective, color, lighting and framing. Opaque edge-to-edge background, no new props or actors. Export as the dedicated kitchen source plate.
+
+## Kitchen contact poses
+
+Use the first Wren in the Arcade cast sheet as the reference for clothing, proportions and facial features. Paint in textured gouache with ink contours. One transparent row of three separate complete figures, facing right with planted boots. First raise a chimney brush with dark bristles. Then reach overhead with both hands on the long, nearly vertical shaft. Finally lean forward to grip a chest-height lever while holding a lit lantern low. Leave the lever and wall out of the drawing.

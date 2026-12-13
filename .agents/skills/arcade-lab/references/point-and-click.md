@@ -14,7 +14,7 @@ For dialogue, check the question against prior knowledge, the answer against its
 
 Separate the logical hit area, solid ground, approach, facing and draw anchor. Check nearby targets after touch padding. Block out the actor at the actual depth beside the person or fixture. Identify the supporting surface, what the hand or tool reaches, which parts change and what remains visible after the action. Use the [artwork guide](../../../../docs/arcade.md#specify-artwork-before-integrating-it) for whole cels and registration.
 
-Follow the game's commitment rule. For an arrival action, verify that cancelling the walk leaves the result untouched. For a timed contact, inspect the pose before, at and after the simulation event. Keep effects and sound aligned with that event. Check the lasting result muted or with reduced motion when the clue depends on movement or audio.
+Follow the game's commitment rule. For an arrival action, verify that cancelling the walk leaves the result untouched. For a timed contact, inspect the pose before, at and after the simulation event. Have the simulation apply effects and emit sound once when a step crosses contact. Define what replacement and opening a panel do on either side of contact. Keep unfinished actions out of durable saves. A pause or presentation change must preserve the action without replaying the effect. Check the lasting result muted or with reduced motion when the clue depends on movement or audio.
 
 ## Review a change
 

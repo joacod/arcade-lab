@@ -1,17 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, introduce, topics, dispatch, startScene, stepRun, has, visible } from '../../../../src/games/point-and-click-adventure/game.ts';
-import { getTarget, rooms, targets, invitation } from '../../../../src/games/point-and-click-adventure/content.ts';
+import { actions } from '../../../../src/games/point-and-click-adventure/actions.ts';
+import { rooms } from '../../../../src/games/point-and-click-adventure/layout.ts';
+import { getTarget, targets, invitation } from '../../../../src/games/point-and-click-adventure/content.ts';
 import { route, inside, project } from '../../../../src/games/point-and-click-adventure/navigation.ts';
 import { snapshot, restore, encode, readEnvelope } from '../../../../src/games/point-and-click-adventure/save.ts';
 import { createSaveStore } from '../../../../src/games/point-and-click-adventure/storage.ts';
-import { interaction } from '../../../../src/games/point-and-click-adventure/interaction.ts';
+import { approach, interaction } from '../../../../src/games/point-and-click-adventure/interaction.ts';
 import { earlierAnswers } from '../../../../src/games/point-and-click-adventure/conversation.ts';
 import { matchesEntry } from '../../../../src/games/point-and-click-adventure/journal.ts';
 import { contentErrors } from '../../../../src/games/point-and-click-adventure/content-validation.ts';
 function at(run, target, verb = 'interact', item) {
-  const t = getTarget(target); run.room = t.room; run.actor = { ...t.at };
-  dispatch(run, { kind: 'target', target, verb, ...(item ? { item } : {}) }); stepRun(run, 1 / 60);
+  const t = getTarget(target); run.room = t.room; run.actor = { ...approach(run, target) };
+  dispatch(run, { kind: 'target', target, verb, ...(item ? { item } : {}) });
+  if (run.action) stepRun(run, actions[run.action.kind].duration);
 }
 function investigated() {
   const run = createRun();
@@ -26,6 +29,10 @@ test('navigation uses connected floor portals and rejects unreachable regions', 
     for (const t of [0, .25, .5, .75, 1]) assert.ok(floors.some(f => inside({ x: previous.x + (next.x - previous.x) * t, y: previous.y + (next.y - previous.y) * t }, f)));
     previous = next;
   }
+  const diagonal = [{ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 10, w: 10, h: 10 }];
+  assert.equal(route({ x: 5, y: 5 }, { x: 15, y: 15 }, diagonal), undefined);
+  const nearby = { x: 215, y: 435 };
+  assert.deepEqual(route({ x: 210, y: 435 }, nearby, rooms.kitchen.floor), [nearby]);
   assert.equal(route(start, { x: 250, y: 20 }, [...floors, { x: 200, y: 0, w: 100, h: 100 }]), undefined);
 });
 test('furniture blocks floor clicks and travel while older saved cases recover a clear position', () => {
@@ -132,8 +139,8 @@ test('containment mistakes release a recoverable spirit and the ending needs a s
   assert.equal(run.status, 'complete'); assert.ok(restore(snapshot(run)));
 });
 test('save validation rejects inconsistent progress and restores only stable durable state', () => {
-  const run = investigated(); const saved = snapshot(run); const restored = restore({ ...saved, pending: { path: [] }, dialogue: { lines: [] }, events: ['bad-cue'], hintLevels: { whisper: 2 } });
-  assert.ok(restored); assert.deepEqual(restored.events, []); assert.equal(restored.dialogue, undefined); assert.deepEqual(restored.facts, run.facts); assert.equal(restored.pending, undefined); assert.equal('hintLevels' in restored, false);
+  const run = investigated(); const saved = snapshot(run); const restored = restore({ ...saved, action: { kind: 'test' }, pending: { path: [] }, dialogue: { lines: [] }, events: ['bad-cue'], hintLevels: { whisper: 2 } });
+  assert.ok(restored); assert.equal(restored.action, undefined); assert.deepEqual(restored.events, []); assert.equal(restored.dialogue, undefined); assert.deepEqual(restored.facts, run.facts); assert.equal(restored.pending, undefined); assert.equal('hintLevels' in restored, false);
   restored.facts.push('voice'); assert.equal(saved.facts.includes('voice'), false);
   const fresh = snapshot(createRun());
   assert.equal(restore({ ...fresh, facts: ['disabled'] }), undefined);
@@ -176,11 +183,13 @@ function overlaps(a, b) {
 }
 test('content diagnostics name an unreachable authored target before play', () => {
   assert.deepEqual(contentErrors(), []);
+  const missing = { ...targets }; delete missing.hallGallery;
+  assert.ok(contentErrors(rooms, missing).some(message => message.includes('galleryHall: expected one reciprocal door')));
   const bad = structuredClone(targets); bad.brush.at = { x: -100, y: -100 };
   assert.ok(contentErrors(rooms, bad).some(message => message.includes('brush: approach is unreachable')));
   // The bell housing used to contain the Guest, so the larger target took every click.
-  assert.equal(overlaps(targets.guest, targets.housing), false);
-  assert.equal(overlaps(targets.guest, targets.mirror), false);
+  assert.equal(overlaps(targets.guest.hit, targets.housing.hit), false);
+  assert.equal(overlaps(targets.guest.hit, targets.mirror.hit), false);
 });
 
 // Contextual defaults must advance the puzzle, not merely describe an inert target.
@@ -199,15 +208,29 @@ test('examination waits for arrival, respects cancellation and contextual action
   assert.deepEqual(run.actor, destination);
   run.room = 'kitchen'; run.actor = { ...getTarget('tube').at };
   run.inventory.brush = run.inventory.poker = 'consumed'; run.inventory.longBrush = 'inventory';
-  dispatch(run, interaction(run, 'tube', 'longBrush').command); stepRun(run, 1 / 60);
+  run.events = [];
+  const sweep = interaction(run, 'tube', 'longBrush').command;
+  dispatch(run, sweep); stepRun(run, actions.sweep.contact - .01);
+  assert.throws(() => snapshot(run), /stable/);
+  dispatch(run, { kind: 'cancel' }); stepRun(run, .1);
+  assert.equal(has(run, 'tubeOpen'), false);
+  assert.deepEqual(run.events, []);
+  dispatch(run, sweep); stepRun(run, actions.sweep.contact - .01);
+  stepRun(run, .03); stepRun(run, .03);
   assert.equal(has(run, 'tubeOpen'), true);
+  assert.deepEqual(run.events, ['sweep']);
+  assert.throws(() => snapshot(run), /stable/);
+  dispatch(run, { kind: 'cancel' });
+  assert.ok(has(restore(snapshot(run)), 'tubeOpen'));
   assert.match(interaction(run, 'tube').label, /Inspect/);
   assert.match(interaction(run, 'clock').label, /Test mechanism/);
   run.actor = { ...getTarget('clock').at };
-  dispatch(run, interaction(run, 'clock').command); stepRun(run, 1 / 60);
+  dispatch(run, interaction(run, 'clock').command); stepRun(run, actions.test.duration);
   assert.equal(has(run, 'mechanism'), true);
   assert.match(interaction(run, 'clock').label, /Disconnect clock/);
-  dispatch(run, interaction(run, 'clock').command);
+  run.actor = { ...approach(run, 'clock') };
+  dispatch(run, interaction(run, 'clock').command); stepRun(run, actions.disconnect.duration);
+  assert.deepEqual(run.events, ['sweep', 'reed', 'disconnect']);
   assert.match(interaction(run, 'clock').label, /Examine stopped clock/);
 });
 
@@ -267,7 +290,11 @@ test('conversation branches survive leaving and saving, then retire without repe
 });
 test('each character introduces themselves once, then opens questions directly across saves', () => {
   for (const person of ['evelyn', 'vale', 'oswald', 'brindle']) {
-    let run = createRun(); at(run, person);
+    let run = createRun();
+    run.facing = -Math.sign(getTarget(person).faceX - getTarget(person).at.x);
+    at(run, person);
+    assert.equal(run.facing, Math.sign(getTarget(person).faceX - run.actor.x));
+    assert.notEqual(run.facing, 0);
     assert.ok(run.dialogue); dispatch(run, { kind: 'next' });
     assert.equal(run.dialogue, undefined); assert.ok(topics(run, person).length);
     dispatch(run, { kind: 'leave' });

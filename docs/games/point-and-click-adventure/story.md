@@ -2,7 +2,7 @@
 
 [Game guide](README.md) · [Design references](research.md)
 
-Author-facing spoilers for the implemented case. [`content.ts`](../../../src/games/point-and-click-adventure/content.ts) owns the room definitions, evidence and scene text; [`game.ts`](../../../src/games/point-and-click-adventure/game.ts) owns their rules. Keep this reference aligned when changing either. Controls, saves and source ownership live in the game guide.
+Author-facing spoilers for the implemented case. Keep this reference aligned with the evidence, dialogue and story rules in the [source owners](README.md). Controls, saves and review commands live in the game guide.
 
 ## Mystery and cast
 

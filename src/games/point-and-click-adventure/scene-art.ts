@@ -1,6 +1,6 @@
 import type { ImageBundle } from '../../engine/browser/images.ts';
 import type { Appearance, Frame } from './art.ts';
-import type { RoomId } from './content.ts';
+import type { RoomId } from './layout.ts';
 
 type Color = readonly [number, number, number];
 interface RoomLight { ambient: Color; exposure: number }
@@ -22,7 +22,7 @@ const lighting: Record<Appearance, Record<RoomId, RoomLight>> = {
     bell: { ambient: [82, 114, 145], exposure: .81 },
   },
 };
-type SceneSheet = 'cast' | 'walk' | 'props' | 'equipment' | 'service';
+type SceneSheet = 'cast' | 'walk' | 'props' | 'equipment' | 'service' | 'actions';
 
 /** Grade native-resolution sheets once on room entry, without pixel readback. */
 export function createSceneArt(mode: Appearance, images: () => ImageBundle) {
@@ -40,7 +40,8 @@ export function createSceneArt(mode: Appearance, images: () => ImageBundle) {
       const saturation = mode === 'deluxe' ? .80 : .88;
       const exposure = light.exposure + .054;
       const reflected = light.ambient.map(channel => Math.round(Math.min(255, 255 * exposure * (.82 + channel / 128 * .18))));
-      for (const name of ['cast', 'walk', 'props', 'equipment', 'service'] as const) {
+      for (const name of ['cast', 'walk', 'props', 'equipment', 'service', 'actions'] as const) {
+        if ((name === 'service' || name === 'actions') && next !== 'kitchen') continue;
         const source = images()[name]!;
         const sheet = document.createElement('canvas');
         sheet.width = source.naturalWidth; sheet.height = source.naturalHeight;

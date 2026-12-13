@@ -1,14 +1,15 @@
-import { rooms, floorBounds, itemIds, factIds, deductions, type Fact, type RoomId } from './content.ts';
-import { createRun, introduce, has, wardReady, type Run } from './game.ts';
+import { rooms, floorBounds, type RoomId } from './layout.ts';
+import { itemIds, startingItems, factIds, deductions, type Fact } from './content.ts';
+import { canSave, createRun, introduce, has, wardReady, type Run } from './game.ts';
 import { restoreJournal, type JournalEntry } from './journal.ts';
-import { earlierAnswers, earlierGreetings, responseKeys } from './conversation.ts';
+import { answersConsistent, earlierAnswers, earlierGreetings, responseKeys } from './conversation.ts';
 import { inside, project } from './navigation.ts';
 export interface Snapshot {
   room: RoomId; actor: { x: number; y: number }; facts: Fact[]; inventory: Run['inventory']; lantern: Run['lantern'];
   status: Run['status']; asked: string[]; journal: JournalEntry[];
 }
 export function snapshot(run: Run): Snapshot {
-  if (run.pending || run.dialogue) throw new Error('Save waits for a stable interaction boundary.');
+  if (!canSave(run)) throw new Error('Save waits for a stable interaction boundary.');
   return structuredClone({ room: run.room, actor: run.actor, facts: run.facts, inventory: run.inventory, lantern: run.lantern,
     status: run.status, asked: run.asked, journal: run.journal });
 }
@@ -35,14 +36,14 @@ export function restore(value: unknown): Run | undefined {
   run.actor = project(run.actor, rooms[run.room].floor);
   run.asked = [...new Set([...run.asked, ...earlierGreetings(journal)])];
   if ((run.lantern.occupant === 'empty') !== (run.lantern.phase === 'open') || has(run, 'released') && run.lantern.occupant === 'whisper') return;
-  if (['lens', 'lantern', 'bellows', 'fork', 'chalk'].some(id => run.inventory[id as keyof Run['inventory']] !== 'inventory')) return;
+  if (startingItems.some(id => run.inventory[id] !== 'inventory')) return;
   const combined = run.inventory.longBrush === 'inventory';
   if (run.inventory.longBrush === 'consumed' || (run.inventory.brush === 'consumed') !== combined || (run.inventory.poker === 'consumed') !== combined) return;
   if (run.inventory.cabinetKey === 'consumed' || run.inventory.windingKey === 'consumed') return;
-  if (run.asked.includes('evelyn-key') && run.inventory.cabinetKey !== 'inventory') return;
+  if (!answersConsistent(run)) return;
   if (has(run, 'cabinetOpen') !== (run.inventory.windingKey === 'inventory') || has(run, 'cabinetOpen') && run.inventory.cabinetKey !== 'inventory') return;
   if (has(run, 'music') && !has(run, 'cabinetOpen') || has(run, 'testimony') && (!has(run, 'music') || !has(run, 'photoLit')) || has(run, 'mechanism') && !has(run, 'tubeOpen') || has(run, 'tubeOpen') && !combined) return;
-  if (has(run, 'disabled') && !has(run, 'mechanism') || run.asked.includes('brindle-memory:ready') && !has(run, 'testimony') || run.asked.includes('confront') && !has(run, 'confronted')) return;
+  if (has(run, 'disabled') && !has(run, 'mechanism')) return;
   for (const id of ['fraud', 'guardians'] as const) if (has(run, id) && !deductions[id].requires.every(f => has(run, f))) return;
   if (has(run, 'confronted') && (!has(run, 'fraud') || !has(run, 'guardians')) || run.room === 'bell' && !has(run, 'confronted')) return;
   if (['chain', 'ward', 'mirror'].some(f => has(run, f as Fact)) && !has(run, 'confronted')) return;

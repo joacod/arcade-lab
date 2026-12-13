@@ -16,6 +16,27 @@ export const adventureRecipes = {
     { id: 'breath', source: { type: 'noise', color: 'white' }, gainDb: -30, envelope: { attack: .13, decay: .55, sustain: 0, release: .1 }, effects: [{ type: 'filter', filter: 'bandpass', frequency: 950, q: 2 }] },
     { id: 'borrowed-voice', source: { type: 'oscillator', waveform: 'sine', frequency: { points: [[0, 290], [.7, 160]], curve: 'exponential' } }, gainDb: -33, envelope: { attack: .1, decay: .6, sustain: 0, release: .1 } },
   ] }),
+  sweep: defineSound({ schemaVersion: 1, kind: 'one-shot', duration: .4, layers: [0, .14].map((startOffset, i) => ({
+    id: `bristles-${i}`, startOffset, source: { type: 'noise' as const, color: 'white' as const }, gainDb: -27,
+    envelope: { attack: .025, decay: .14, sustain: 0, release: .045 },
+    effects: [{ type: 'filter' as const, filter: 'bandpass' as const, frequency: i ? 1650 : 2400, q: .9 }],
+  })) }),
+  reed: defineSound({ schemaVersion: 1, kind: 'one-shot', duration: .78, layers: [
+    { id: 'bellows', source: { type: 'noise', color: 'white' }, gainDb: -25,
+      envelope: { attack: .035, decay: .46, sustain: 0, release: .12 },
+      effects: [{ type: 'filter', filter: 'bandpass', frequency: 1240, q: 1.2 }] },
+    { id: 'reed', startOffset: .04, source: { type: 'oscillator', waveform: 'triangle',
+      frequency: { points: [[0, 395], [.15, 875], [.34, 827], [.56, 410]], curve: 'exponential' } }, gainDb: -28,
+      envelope: { attack: .09, decay: .48, sustain: .03, release: .1 } },
+  ] }),
+  disconnect: defineSound({ schemaVersion: 1, kind: 'one-shot', duration: .26, layers: [
+    { id: 'catch', source: { type: 'noise', color: 'white' }, gainDb: -27,
+      envelope: { attack: .002, decay: .06, sustain: 0, release: .02 },
+      effects: [{ type: 'filter', filter: 'bandpass', frequency: 2100, q: 2 }] },
+    { id: 'stop', startOffset: .036, source: { type: 'oscillator', waveform: 'triangle',
+      frequency: { points: [[0, 230], [.12, 76]], curve: 'exponential' } }, gainDb: -23,
+      envelope: { attack: .002, decay: .13, sustain: 0, release: .03 } },
+  ] }),
   mechanism: defineSound({ schemaVersion: 1, kind: 'one-shot', duration: .2, layers: [
     { id: 'brass-click', source: { type: 'noise', color: 'white' }, gainDb: -30, envelope: { attack: .002, decay: .1, sustain: 0, release: .04 }, effects: [{ type: 'filter', filter: 'bandpass', frequency: 1500, q: 1.5 }] },
   ] }),

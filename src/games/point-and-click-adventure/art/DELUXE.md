@@ -20,7 +20,7 @@ The visual hierarchy is face and silhouette, then interactive objects, then
 architecture. Bronze edges and ivory paper separate tools from the dark scenery;
 ghosts use cool glass-like bodies rather than broad opaque bloom. Complete cels
 communicate walking, reaching and raised-lantern actions, with registered feet
-and pelvis anchors. No animation changes approach timing or puzzle results.
+and pelvis anchors. The [kitchen contact poses](README.md#runtime-composition) follow the shared simulation timing.
 
 Restrained moonbeams, suspended dust and ghost reflections lend depth. The bell
 chamber's blue glass apparition against the enormous bronze bell is the central
@@ -47,10 +47,11 @@ Run `node src/games/point-and-click-adventure/art/deluxe/pack.mjs` from the
 repository root to export the sources. Whole drawings are bounded by their alpha;
 the script records explicit pelvis columns and foot baselines without realigning
 every passing pose to its lowest pixel. Registration and room seams belong in
-that script, role mappings in `../deluxe.ts`, and gameplay geometry in content.
+that script, role mappings in `../deluxe.ts`, and gameplay geometry in `../layout.ts`.
 
 | Source | Export contract |
 | --- | --- |
+| `source/actions.png` | Three whole cels for lifting the brush, brushing the grille and gripping the lever. Use the [shared action exporter](README.md#exporting-and-replacing-artwork) and register the boots in `../deluxe.ts`. |
 | `source/rooms.png` | 1717 × 916, two columns and three rows: hall/gallery, library/kitchen, bell/spare hall. Five 1440 × 810 WebP plates, with their wall/floor seam registered to world y=365. |
 | `source/cast.png` | 1774 × 887, four columns and two rows: Wren idle/reach/lantern, Evelyn, Vale, Oswald, Brindle and the Guest. Complete cels with independently authored anchors. |
 | `source/walk.png` | 1774 × 887, four columns and two rows, eight chronological full-body walking cels. Hip columns and common row baselines retain the stride's vertical response. |
