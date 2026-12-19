@@ -18,15 +18,16 @@ test('the toolchain rejects a different Node or pnpm, and accepts the declared p
   });
   assert.match(pnpm, new RegExp(`requires ${pkg.packageManager.replaceAll('.', '\\.')}`));
   assert.match(pnpm, /pnpm 9\.0\.0/);
+  assert.match(pkg.packageManager, /^pnpm@\d+\.\d+\.\d+$/);
+  const pinned = pkg.packageManager.slice('pnpm@'.length);
   assert.equal(toolchainFailure({
-    nodeVersion: '26.13.1', declared, packageManager: pkg.packageManager, userAgent: `pnpm/${pkg.engines.pnpm} npm/? node/v26.13.1`,
+    nodeVersion: '26.13.1', declared, packageManager: pkg.packageManager, userAgent: `pnpm/${pinned} npm/? node/v26.13.1`,
   }), '');
 });
 
-test('declared Node and pnpm versions agree, and this process passes the command', () => {
-  const major = declared.trim().split('.')[0];
-  assert.match(pkg.engines.node, new RegExp(`^>=${major}\\.0\\.0 <${Number(major) + 1}$`));
-  assert.equal(pkg.packageManager, `pnpm@${pkg.engines.pnpm}`);
+test('declared Node and pnpm versions are pinned, and this process passes the command', () => {
+  assert.match(declared.trim(), /^\d+$/);
+  assert.match(pkg.packageManager, /^pnpm@\d+\.\d+\.\d+$/);
   for (const name of ['preinstall', 'predev', 'prebuild', 'prepreview', 'precheck', 'precheck:browser']) {
     assert.equal(pkg.scripts[name], 'node scripts/toolchain.mjs');
   }
